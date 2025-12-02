@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>V54.0 焦點標籤顏色修正版</title>
+    <style>
+        :root { --bg-color: #FFFFFF; --grid-line: #CFD8DC; }
+        body { margin: 0; padding: 0; display: flex; height: 100vh; font-family: "微軟正黑體", sans-serif; overflow: hidden; background-color: var(--bg-color); user-select: none; -webkit-user-select: none; }
+        .main-container { flex: 1; position: relative; background-color: white; }
+        .main-container.grid-visible { background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 50px 50px; background-position: center center; }
+        .infinite-mark { position: absolute; top: 20px; left: 20px; color: #78909C; font-weight: bold; font-size: 16px; pointer-events: none; z-index: 5; }
+        .hint-text { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); color: #546E7A; font-size: 18px; font-weight: bold; pointer-events: none; opacity: 0.9; text-align: center; border: 2px solid #90A4AE; padding: 15px 30px; border-radius: 50px; background: rgba(255,255,255,0.95); box-shadow: 0 4px 15px rgba(0,0,0,0.1); z-index: 0; transition: opacity 0.5s; }
+        .result-tag { position: absolute; padding: 8px 18px; border-radius: 50px; font-size: 16px; font-weight: bold; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 10px rgba(0,0,0,0.15); transform: translate(-50%, -50%); display: none; z-index: 50; border: 2px solid; background: white; }
+        .eye-tag { position: absolute; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: bold; pointer-events: none; white-space: nowrap; display: none; z-index: 60; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        .screen-hint { position: absolute; font-size: 12px; font-weight: bold; color: #E65100; background: rgba(255,255,255,0.9); padding: 6px 12px; border-radius: 20px; pointer-events: none; display: none; z-index: 45; white-space: nowrap; border: 1px solid #FFCCBC; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        
+        .eye-btn-base { position: absolute; right: 100px; top: 50%; transform: translateY(-50%); width: 60px; height: 60px; border-radius: 50%; display: none; cursor: pointer; z-index: 80; align-items: center; justify-content: center; font-size: 30px; transition: all 0.3s ease; }
+        .eye-btn-pulse { background: white; border: 3px solid #039BE5; color: #039BE5; animation: pulse-blue 1.5s infinite; }
+        .eye-btn-close { background: #FFEBEE; border: 3px solid #D32F2F; color: #D32F2F; animation: none; box-shadow: 0 4px 10px rgba(0,0,0,0.2); font-weight: bold; }
+        @keyframes pulse-blue { 0% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(3, 155, 229, 0.7); } 70% { transform: translateY(-50%) scale(1.05); box-shadow: 0 0 0 20px rgba(3, 155, 229, 0); } 100% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(3, 155, 229, 0); } }
+        
+        /* 倉庫與卡片樣式 */
+        .lens-warehouse { position: absolute; bottom: 30px; left: 30px; display: flex; gap: 20px; z-index: 20; }
+        .lens-card { width: 80px; height: 100px; background: white; border: 2px solid #B0BEC5; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: grab; box-shadow: 0 4px 8px rgba(0,0,0,0.1); transition: all 0.2s; position: relative; }
+        .lens-card:active { cursor: grabbing; transform: scale(0.95); }
+        .lens-label { font-size: 13px; color: #546E7A; font-weight: bold; margin-top: 8px; }
+        
+        /* 禁能狀態樣式 */
+        .lens-card.disabled { opacity: 0.5; filter: grayscale(100%); pointer-events: none; cursor: not-allowed; border-color: #ECEFF1; box-shadow: none; }
+
+        .bottom-controls { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: rgba(255, 255, 255, 0.95); padding: 10px 30px; border-radius: 50px; box-shadow: 0 5px 20px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 25px; border: 1px solid #E0E0E0; z-index: 100; }
+        .slider-group { display: flex; align-items: center; gap: 10px; font-weight: bold; color: #546E7A; font-size: 15px; }
+        input[type=range] { -webkit-appearance: none; width: 160px; height: 6px; background: #ECEFF1; border-radius: 3px; outline: none; border: 1px solid #CFD8DC; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; background: #039BE5; border: 3px solid #FFF; border-radius: 50%; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
+        .btn-group { padding-left: 20px; border-left: 1px solid #EEE; display: flex; gap: 10px; }
+        .toggle-btn { background: #FFF; border: 1px solid #CFD8DC; padding: 8px 20px; border-radius: 20px; font-size: 14px; font-weight: bold; color: #546E7A; cursor: pointer; transition: all 0.2s; }
+        .toggle-btn.active { background: #039BE5; color: white; border-color: #039BE5; box-shadow: 0 3px 8px rgba(3, 155, 229, 0.3); }
+        canvas { display: block; width: 100%; height: 100%; cursor: default; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container grid-visible" id="mainContainer">
+        <div class="infinite-mark">無窮遠處</div>
+        <div class="hint-text" id="hintText">第一步：請將左下角的「凸透鏡」拖曳到畫面中央</div>
+        <div id="resultTag" class="result-tag"></div>
+        <div id="eyeTag" class="eye-tag"></div>
+        <div id="screenHint" class="screen-hint">點擊展開/拖曳移動</div>
+        
+        <div id="dynamicEyeBtn" class="eye-btn-base" style="display:none;" onclick="toggleEye()"></div>
+        
+        <canvas id="simCanvas"></canvas>
+
+        <div class="lens-warehouse">
+            <div class="lens-card" id="sourceConvex">
+                <svg width="40" height="60" viewBox="0 0 40 60"><defs><linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" style="stop-color:#B2DFDB;stop-opacity:0.8" /><stop offset="50%" style="stop-color:#009688;stop-opacity:0.6" /><stop offset="100%" style="stop-color:#B2DFDB;stop-opacity:0.8" /></linearGradient></defs><path d="M20 0 Q40 30 20 60 Q0 30 20 0 Z" fill="url(#g1)" stroke="#00796B" stroke-width="2"/></svg>
+                <div class="lens-label">凸透鏡</div>
+            </div>
+            <div class="lens-card" id="sourceConcave">
+                <svg width="40" height="60" viewBox="0 0 40 60"><defs><linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" style="stop-color:#E1BEE7;stop-opacity:0.8" /><stop offset="50%" style="stop-color:#9C27B0;stop-opacity:0.6" /><stop offset="100%" style="stop-color:#E1BEE7;stop-opacity:0.8" /></linearGradient></defs><path d="M0 0 Q20 30 0 60 L40 60 Q20 30 40 0 Z" fill="url(#g2)" stroke="#7B1FA2" stroke-width="2"/></svg>
+                <div class="lens-label">凹透鏡</div>
+            </div>
+            <div class="lens-card disabled" id="sourceLeaf">
+                <svg width="40" height="60" viewBox="0 0 40 60">
+                    <path d="M20 55 Q20 55 20 40 Q5 30 5 15 Q5 0 20 5 Q35 0 35 15 Q35 30 20 40 L20 55" fill="#66BB6A" stroke="#2E7D32" stroke-width="2"/>
+                    <path d="M20 10 L20 45" stroke="#388E3C" stroke-width="1.5"/>
+                    <path d="M20 20 L30 15 M20 30 L30 25 M20 20 L10 15 M20 30 L10 25" stroke="#388E3C" stroke-width="1"/>
+                </svg>
+                <div class="lens-label">樹葉</div>
+            </div>
+        </div>
+
+        <div class="bottom-controls">
+            <div class="slider-group">
+                <span>焦距 f:</span>
+                <input type="range" id="fRange" min="100" max="200" step="10" value="100">
+                <span id="fDisplay">10 cm</span>
+            </div>
+            <div class="btn-group">
+                <button class="toggle-btn active" id="btnGrid" onclick="toggleGrid()">顯示方格</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const resultTag = document.getElementById('resultTag');
+    const eyeTag = document.getElementById('eyeTag');
+    const hintText = document.getElementById('hintText');
+    const screenHint = document.getElementById('screenHint');
+    const dynamicEyeBtn = document.getElementById('dynamicEyeBtn');
+    const leafCard = document.getElementById('sourceLeaf');
+
+    let width, height, centerX, centerY;
+    const OBJ_HEIGHT = 100; 
+    const OBJ_WIDTH = 30;
+    const INF_ZONE_WIDTH = 100; 
+    const LENS_HEIGHT = 460; 
+
+    let f = 100; 
+    let u = 250; 
+    
+    let activeLens = null; 
+    let showGrid = true;
+    let showEye = false; 
+    let eyePos = { x: 0, y: 0 }; 
+    let isInfinity = false; 
+    let isFocus = false; 
+    
+    let pawProgress = 0; 
+    let isPawDragging = false;
+    let showPawHint = true;
+
+    let screenX = 400; 
+    let screenProgress = 0; 
+    let isScreenDragging = false;
+    let screenDragStartPos = { x: 0, y: 0 }; 
+    
+    let screenBlurTimer = 0;
+
+    const SCREEN_HOUSING_W = 70; 
+    const SCREEN_HOUSING_H = 20;
+    const SCREEN_MAX_H = 225; 
+    const SCREEN_OFFSET_Y = 25; 
+
+    // Leaf System
+    let activeLeaf = null; 
+    let isLeafDragging = false;
+    let leafDragOffset = { x: 0, y: 0 };
+    let smokeParticles = []; 
+
+    let flameTime = 0;
+    let dragTarget = null;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0; 
+    let floatPos = { x: 0, y: 0 };
+
+    function safeRoundRect(ctx, x, y, w, h, r) {
+        if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || !isFinite(r)) return;
+        if (w < 2 * r) r = w / 2;
+        if (h < 2 * r) r = h / 2;
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+    }
+
+    function init() {
+        resize();
+        window.addEventListener('resize', resize);
+        eyePos = { x: width - 150, y: height - 150 };
+        const btnConvex = document.getElementById('sourceConvex');
+        const btnConcave = document.getElementById('sourceConcave');
+        btnConvex.addEventListener('mousedown', (e) => startDrag('convex', e));
+        btnConcave.addEventListener('mousedown', (e) => startDrag('concave', e));
+        btnConvex.addEventListener('touchstart', (e) => startDrag('convex', e.touches[0]), {passive:false});
+        btnConcave.addEventListener('touchstart', (e) => startDrag('concave', e.touches[0]), {passive:false});
+        
+        leafCard.addEventListener('mousedown', (e) => startLeafDrag(e));
+        leafCard.addEventListener('touchstart', (e) => startLeafDrag(e.touches[0]), {passive:false});
+
+        canvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        canvas.addEventListener('touchstart', (e) => onDown(e.touches[0]), {passive:false});
+        window.addEventListener('touchmove', (e) => onMove(e.touches[0]), {passive:false});
+        window.addEventListener('touchend', onUp);
+        document.getElementById('fRange').addEventListener('input', (e) => {
+            f = parseInt(e.target.value);
+            document.getElementById('fDisplay').innerText = (f/10).toFixed(0) + " cm";
+        });
+        screenX = 250; 
+        loop();
+    }
+
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+    }
+
+    function resize() {
+        width = canvas.parentElement.clientWidth;
+        height = canvas.parentElement.clientHeight;
+        canvas.width = width;
+        canvas.height = height;
+        centerX = width / 2;
+        centerY = height / 2;
+        if(eyePos.x === 0 || eyePos.x > width) eyePos = { x: width - 150, y: height - 150 };
+    }
+
+    function loop() {
+        flameTime += 0.15;
+        updateLeafPhysics();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function updateLeafPhysics() {
+        for (let i = smokeParticles.length - 1; i >= 0; i--) {
+            let p = smokeParticles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.015; 
+            p.size += 0.3;    
+            if (p.life <= 0) smokeParticles.splice(i, 1);
+        }
+
+        if (activeLeaf && activeLens === 'convex' && isInfinity) {
+            let focusX = centerX + f;
+            let focusY = centerY;
+            
+            let leafBodyY = activeLeaf.y - 30;
+            let dx = activeLeaf.x - focusX;
+            let dy = leafBodyY - focusY;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist < 35) { 
+                activeLeaf.burnLevel = Math.min(100, activeLeaf.burnLevel + 0.5); 
+                
+                if (activeLeaf.burnLevel > 5) {
+                    if (Math.random() < 0.6) {
+                        smokeParticles.push({
+                            x: activeLeaf.x + (Math.random()-0.5)*15,
+                            y: activeLeaf.y - 10,
+                            vx: (Math.random()-0.5)*0.8,
+                            vy: -1.5 - Math.random(),
+                            life: 1.0,
+                            size: 4 + Math.random()*4,
+                            colorVal: Math.floor(Math.random() * 50) + 50 
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    function startLeafDrag(e) {
+        if (leafCard.classList.contains('disabled')) return;
+        if (e.preventDefault) e.preventDefault();
+        
+        const pos = getMousePos(e);
+        activeLeaf = { x: pos.x, y: pos.y, burnLevel: 0 };
+        isLeafDragging = true;
+        leafDragOffset = { x: 0, y: 0 }; 
+    }
+
+    function updateUIState() {
+        const leafAvailable = (activeLens === 'convex' && isInfinity);
+        if (leafAvailable) {
+            leafCard.classList.remove('disabled');
+        } else {
+            leafCard.classList.add('disabled');
+            if (activeLeaf) {
+                activeLeaf = null;
+                smokeParticles = [];
+            }
+        }
+    }
+
+    function draw() {
+        if (width === 0 || height === 0) resize();
+
+        updateUIState();
+
+        try {
+            ctx.clearRect(0, 0, width, height);
+
+            drawInfinityZone();
+            drawAxis();
+
+            if (!activeLens || (dragTarget && dragTarget.type === 'lens' && !activeLens)) {
+                drawLensPlaceholder();
+            }
+
+            let v = Infinity; let m = 1; let hasImage = false;
+            let isVirtual = false; 
+            isFocus = false;
+
+            if (activeLens) {
+                if (isInfinity) {
+                    if (activeLens === 'convex') {
+                        v = f; m = 0; hasImage = true;
+                    } else {
+                        v = -f; m = 0; hasImage = true; isVirtual = true;
+                    }
+                } else {
+                    if (activeLens === 'convex') {
+                        if (Math.abs(u - f) < 2) {
+                            v = Infinity; hasImage = false; isFocus = true; 
+                        } else {
+                            let denominator = u - f;
+                            if (Math.abs(denominator) < 0.001) denominator = 0.001;
+                            v = (f * u) / denominator;
+                            if (Math.abs(v) > 100000) v = 100000 * Math.sign(v);
+                            m = -v / u; 
+                            hasImage = true;
+                            if (u < f) isVirtual = true; 
+                        }
+                    } else {
+                        let denominator = u + f;
+                        v = -(f * u) / denominator;
+                        m = -v / u; 
+                        hasImage = true;
+                        isVirtual = true; 
+                    }
+                }
+            }
+
+            if (activeLens && hasImage && isVirtual) {
+                if (pawProgress > 0) pawProgress = Math.max(0, pawProgress - 0.1); 
+                if (activeLens === 'concave' && isInfinity) {
+                    dynamicEyeBtn.style.display = 'none';
+                    if (showEye) { showEye = false; eyeTag.style.display = 'none'; }
+                } else {
+                    dynamicEyeBtn.style.display = 'flex';
+                    if (!showEye) {
+                        dynamicEyeBtn.className = 'eye-btn-base eye-btn-pulse';
+                        dynamicEyeBtn.innerText = '👁️';
+                    } else {
+                        dynamicEyeBtn.className = 'eye-btn-base eye-btn-close';
+                        dynamicEyeBtn.innerText = '✕';
+                    }
+                }
+            } else {
+                dynamicEyeBtn.style.display = 'none';
+                if (showEye) {
+                    showEye = false;
+                    eyeTag.style.display = 'none';
+                }
+            }
+
+            let brightness = 1 - (pawProgress * 0.5); 
+            
+            if (activeLens && (!dragTarget || dragTarget.type !== 'lens')) {
+                if (isInfinity) {
+                    drawInfinityRays(activeLens);
+                } else {
+                    drawPhysicsRays(v, m, hasImage);
+                }
+            }
+
+            if (isInfinity) {
+                drawSun();
+            } else {
+                drawPrettyCandle(centerX - u, centerY, OBJ_WIDTH, OBJ_HEIGHT, false, false, 1.0);
+            }
+
+            if (activeLens && (!dragTarget || dragTarget.type !== 'lens')) {
+                drawLensBody(centerX, centerY, activeLens, false);
+                drawCatPaw(centerX, centerY); 
+            }
+            if (dragTarget && dragTarget.type === 'lens') {
+                drawLensBody(floatPos.x, floatPos.y, dragTarget.lensType, true);
+            }
+
+            if (activeLens === 'convex' && isInfinity) {
+                drawFocusHotSpot(centerX + f, centerY);
+            }
+
+            if (activeLens) {
+                drawInteractiveScreenV21(centerX + screenX, v, isVirtual, hasImage);
+            }
+
+            if (activeLeaf) {
+                drawLeaf(activeLeaf.x, activeLeaf.y, activeLeaf.burnLevel);
+            }
+            drawSmoke();
+
+            let imgX = centerX, imgY = centerY; 
+            let imgH = 0, imgW = 0, inverted = false;
+
+            if (activeLens && hasImage && isFinite(v) && !isInfinity) {
+                imgX = centerX + v;
+                imgH = OBJ_HEIGHT * Math.abs(m);
+                let centerOffset = (m < 0) ? (imgH / 2) : (-imgH / 2);
+                imgY = centerY + centerOffset;
+
+                imgW = OBJ_WIDTH * Math.abs(m);
+                inverted = (m < 0);
+                
+                if (isVirtual) {
+                    drawGhostCandle(imgX, centerY, imgW, imgH, inverted);
+                    if (showEye) {
+                        drawClippedVirtualImage(imgX, imgY, imgW, imgH, inverted, m);
+                    }
+                } else {
+                    let baseOpacity = (v > 0) ? 0.9 : 0.5; 
+                    let finalOpacity = baseOpacity * brightness;
+                    ctx.save(); ctx.globalAlpha = finalOpacity;
+                    drawPrettyCandle(imgX, centerY, imgW, imgH, inverted, true, 1.0);
+                    ctx.restore();
+                }
+
+                let labelText = "";
+                let labelY;
+                if (inverted) labelY = centerY + imgH + 25; else labelY = centerY + 40;
+                if (Math.abs(imgH) < 20) labelY = centerY + 50;
+
+                if (Math.abs(imgX - (centerX + f)) < 30 || Math.abs(imgX - (centerX + 2*f)) < 30 || Math.abs(imgX - (centerX - f)) < 30 || Math.abs(imgX - (centerX - 2*f)) < 30) {
+                    labelY += 25; 
+                }
+
+                if (activeLens === 'convex' && !isVirtual) {
+                    if (Math.abs(u - 2*f) < 5) labelText = "倒立相等實像";
+                    else if (u > 2*f) labelText = "倒立縮小實像";
+                    else labelText = "倒立放大實像";
+                    if (pawProgress > 0.1) labelText = "[成像變暗] " + labelText;
+                    updateTag(imgX, labelY, imgH, m, v, false, 0, labelText); 
+                } 
+                else if (isVirtual) {
+                    updateTag(imgX, labelY, imgH, m, v, false, 0); 
+                } else {
+                    resultTag.style.display = 'none';
+                }
+
+            } else if (isInfinity && activeLens) {
+                imgX = (activeLens === 'convex') ? centerX + f : centerX - f;
+                imgY = centerY;
+                if (activeLens === 'concave') {
+                      // V54: Adjusted Y again to be safe
+                      updateTag(imgX, centerY + 70, 0, 0, v, true, 0, "虛像");
+                }
+                else {
+                    let text = "焦點上的亮點";
+                    if (activeLeaf && activeLens === 'convex') {
+                         if (activeLeaf.burnLevel > 90) text = "已完全燒焦！";
+                         else if (activeLeaf.burnLevel > 10) text = "高溫燃燒中...";
+                    }
+                    updateTag(imgX, centerY + 65, 0, 0, v, true, 0, text);
+                }
+
+            } else if (activeLens && isFocus) {
+                // V54: Use updateParallelTag for RED color at focus
+                updateParallelTag();
+            } else if (activeLens && !hasImage) {
+                updateParallelTag();
+            } else {
+                resultTag.style.display = 'none';
+            }
+
+            if (activeLens) {
+                let isScreenOpen = screenProgress > 0.9;
+                if (isScreenOpen) {
+                    drawComparisonWindow(v, m, hasImage, brightness, isVirtual, isFocus);
+                }
+            }
+
+            if (showEye && activeLens && hasImage && isFinite(v) && isVirtual) {
+                let imgTop = imgY - imgH/2;
+                let imgBottom = imgY + imgH/2;
+                drawEyeSystemThreeStates(imgX, imgTop, imgBottom, v);
+            } else {
+                eyeTag.style.display = 'none';
+            }
+
+        } catch (e) {
+            console.error("繪圖錯誤:", e);
+        }
+    }
+
+    function drawFocusHotSpot(x, y) {
+        ctx.save();
+        let time = Date.now() / 300;
+        let radius = 15 + 4 * Math.sin(time);
+        
+        let grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        grad.addColorStop(0, 'rgba(255, 87, 34, 0.8)');
+        grad.addColorStop(0.5, 'rgba(255, 152, 0, 0.5)');
+        grad.addColorStop(1, 'rgba(255, 152, 0, 0)');
+        
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        let hideLabel = false;
+        if (activeLeaf) {
+             let leafBodyY = activeLeaf.y - 30;
+             let dx = activeLeaf.x - x;
+             let dy = leafBodyY - y;
+             let dist = Math.sqrt(dx*dx + dy*dy);
+             if (dist < 80) hideLabel = true; 
+        }
+
+        if (!hideLabel) {
+            ctx.fillStyle = '#E65100';
+            ctx.font = 'bold 12px "微軟正黑體"';
+            ctx.textAlign = 'center';
+            ctx.fillText("🔥 焦點 (高溫區)", x, y - 40);
+        }
+        ctx.restore();
+    }
+
+    function drawGhostCandle(x, y, w, h, inverted) {
+        if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) return;
+        ctx.save(); ctx.translate(x, y);
+        if (inverted) ctx.scale(1, -1);
+        const flameH = h * 0.35; const bodyH = h - flameH;
+        ctx.strokeStyle = '#B0BEC5'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+        safeRoundRectPath(ctx, -w/2, -bodyH, w, bodyH, 4); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -bodyH); ctx.lineTo(0, -bodyH - 4); ctx.stroke();
+        let fBaseY = -bodyH - 4;
+        ctx.beginPath(); ctx.moveTo(0, fBaseY); ctx.quadraticCurveTo(w, fBaseY-flameH/2, 0, -h); ctx.quadraticCurveTo(-w, fBaseY-flameH/2, 0, fBaseY); ctx.stroke();
+        ctx.restore();
+    }
+    
+    function safeRoundRectPath(ctx, x, y, w, h, r) {
+        if (w < 2 * r) r = w / 2; if (h < 2 * r) r = h / 2;
+        ctx.beginPath();
+        ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+    }
+
+    function drawLeaf(x, y, burnLevel) {
+        ctx.save();
+        ctx.translate(x, y);
+        
+        let r, g, b;
+        if (burnLevel <= 50) {
+            let t = burnLevel / 50; 
+            r = 76 + (255 - 76) * t;
+            g = 175 + (193 - 175) * t;
+            b = 80 + (7 - 80) * t;
+        } else {
+            let t = (burnLevel - 50) / 50;
+            r = 255 + (33 - 255) * t;
+            g = 193 + (33 - 193) * t;
+            b = 7 + (33 - 7) * t;
+        }
+
+        let color = `rgb(${Math.floor(r)},${Math.floor(g)},${Math.floor(b)})`;
+        let scale = 1.0;
+        if (burnLevel > 80) scale = 0.9;
+        
+        ctx.scale(scale, scale);
+        
+        ctx.fillStyle = color;
+        ctx.strokeStyle = `rgba(0,0,0, ${0.2 + burnLevel/150})`; 
+        ctx.lineWidth = 1.5;
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0); 
+        ctx.quadraticCurveTo(-15, -10, -15, -30);
+        ctx.quadraticCurveTo(-15, -55, 0, -55);
+        ctx.quadraticCurveTo(15, -55, 15, -30);
+        ctx.quadraticCurveTo(15, -10, 0, 0);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -45);
+        ctx.stroke();
+        
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -10); ctx.lineTo(-10, -15);
+        ctx.moveTo(0, -10); ctx.lineTo(10, -15);
+        ctx.moveTo(0, -20); ctx.lineTo(-10, -25);
+        ctx.moveTo(0, -20); ctx.lineTo(10, -25);
+        ctx.moveTo(0, -30); ctx.lineTo(-10, -35);
+        ctx.moveTo(0, -30); ctx.lineTo(10, -35);
+        ctx.stroke();
+        
+        if (burnLevel > 10 && burnLevel < 90) {
+             ctx.shadowColor = "#FF5722";
+             ctx.shadowBlur = 15;
+             ctx.fillStyle = "rgba(255, 87, 34, 0.4)";
+             ctx.beginPath();
+             ctx.arc(0, -30, 8, 0, Math.PI*2);
+             ctx.fill();
+             ctx.shadowBlur = 0;
+        }
+
+        ctx.restore();
+    }
+
+    function drawSmoke() {
+        if (smokeParticles.length === 0) return;
+        ctx.save();
+        smokeParticles.forEach(p => {
+            ctx.fillStyle = `rgba(${p.colorVal}, ${p.colorVal}, ${p.colorVal}, ${p.life * 0.5})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.restore();
+    }
+
+    function drawClippedVirtualImage(imgX, imgY, imgW, imgH, inverted, m) {
+        if (eyePos.x <= centerX) return;
+        let lensTop = centerY - LENS_HEIGHT/2;
+        let lensBottom = centerY + LENS_HEIGHT/2;
+        
+        let slopeT = (lensTop - eyePos.y) / (centerX - eyePos.x);
+        let slopeB = (lensBottom - eyePos.y) / (centerX - eyePos.x);
+        
+        let visibleTop = eyePos.y + slopeT * (imgX - eyePos.x);
+        let visibleBottom = eyePos.y + slopeB * (imgX - eyePos.x);
+        if (visibleTop > visibleBottom) { let temp = visibleTop; visibleTop = visibleBottom; visibleBottom = temp; }
+
+        let cTop = imgY - imgH/2;
+        let cBottom = imgY + imgH/2;
+        if (visibleBottom < cTop || visibleTop > cBottom) return;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(imgX - imgW, visibleTop, imgW * 2, visibleBottom - visibleTop);
+        ctx.clip();
+        drawPrettyCandle(imgX, centerY, imgW, imgH, inverted, true, 1.0);
+        ctx.restore();
+    }
+
+    function drawEyeSystemThreeStates(targetX, imgTopY, imgBottomY, v) {
+        let lensTop = centerY - LENS_HEIGHT/2;
+        let lensBottom = centerY + LENS_HEIGHT/2;
+        let slopeT = (lensTop - eyePos.y) / (centerX - eyePos.x);
+        let slopeB = (lensBottom - eyePos.y) / (centerX - eyePos.x);
+        let visibleTop = eyePos.y + slopeT * (targetX - eyePos.x);
+        let visibleBottom = eyePos.y + slopeB * (targetX - eyePos.x);
+        if (visibleTop > visibleBottom) { let temp = visibleTop; visibleTop = visibleBottom; visibleBottom = temp; }
+
+        let state = 0; 
+        if (eyePos.x > centerX) {
+            let overlapTop = Math.max(imgTopY, visibleTop);
+            let overlapBottom = Math.min(imgBottomY, visibleBottom);
+            if (overlapTop < overlapBottom) {
+                if (visibleTop <= imgTopY && visibleBottom >= imgBottomY) state = 2; 
+                else state = 1; 
+            } else state = 0; 
+        } else state = 0;
+
+        if (eyePos.x > centerX) {
+            ctx.save();
+            if (state === 2) ctx.fillStyle = 'rgba(76, 175, 80, 0.15)'; 
+            else if (state === 1) ctx.fillStyle = 'rgba(255, 152, 0, 0.15)'; 
+            else ctx.fillStyle = 'rgba(244, 67, 54, 0.1)'; 
+            
+            ctx.beginPath();
+            ctx.moveTo(eyePos.x, eyePos.y);
+            let farX = -500; 
+            let farYTop = eyePos.y + slopeT * (farX - eyePos.x);
+            let farYBottom = eyePos.y + slopeB * (farX - eyePos.x);
+            ctx.lineTo(farX, farYTop);
+            ctx.lineTo(farX, farYBottom);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(eyePos.x, eyePos.y);
+        let dx = targetX - eyePos.x;
+        let targetCenterY = (imgTopY + imgBottomY) / 2;
+        let dy = targetCenterY - eyePos.y;
+        let angle = Math.atan2(dy, dx);
+        ctx.rotate(angle);
+        
+        ctx.fillStyle = 'white';
+        ctx.beginPath(); ctx.ellipse(0, 0, 30, 20, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#455A64'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#42A5F5'; ctx.beginPath(); ctx.arc(12, 0, 12, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'black'; ctx.beginPath(); ctx.arc(16, 0, 5, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+
+        eyeTag.style.display = 'block';
+        eyeTag.style.left = (eyePos.x + 40) + 'px';
+        eyeTag.style.top = (eyePos.y - 20) + 'px';
+        
+        if (state === 2) {
+            eyeTag.style.background = '#4CAF50';
+            eyeTag.innerText = "✅ 看見完整虛像";
+        } else if (state === 1) {
+            eyeTag.style.background = '#FF9800';
+            eyeTag.innerText = "⚠️ 看見部分虛像";
+        } else {
+            eyeTag.style.background = '#F44336';
+            eyeTag.innerText = "❌ 請透過透鏡觀察";
+        }
+    }
+
+    function drawInteractiveScreenV21(x, v, isVirtual, hasImage) {
+        ctx.save();
+        const housingBottomY = centerY - SCREEN_OFFSET_Y; 
+        const housingTopY = housingBottomY - SCREEN_HOUSING_H; 
+        const housingW = SCREEN_HOUSING_W; 
+        ctx.fillStyle = '#607D8B'; ctx.font = 'bold 16px "微軟正黑體"'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText("屏幕", x, housingTopY - 5);
+        ctx.fillStyle = '#455A64'; safeRoundRect(ctx, x - housingW/2, housingTopY, housingW, SCREEN_HOUSING_H, 4); ctx.fill();
+        ctx.fillStyle = '#263238'; ctx.fillRect(x - housingW/2 + 5, housingBottomY - 4, housingW - 10, 4);
+        let currentH = screenProgress * SCREEN_MAX_H;
+        if (currentH > 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; 
+            ctx.fillRect(x - housingW/2 + 2, housingBottomY, housingW - 4, currentH);
+            ctx.strokeStyle = '#CFD8DC'; ctx.lineWidth = 1;
+            ctx.strokeRect(x - housingW/2 + 2, housingBottomY, housingW - 4, currentH);
+        }
+        const handleY = housingBottomY + currentH;
+        ctx.fillStyle = '#90A4AE';
+        safeRoundRect(ctx, x - housingW/2 + 1, handleY, housingW - 2, 8, 2);
+        ctx.fill();
+        
+        if (screenProgress < 0.1) {
+            screenHint.style.display = 'block';
+            screenHint.style.left = (x + 35) + 'px';
+            screenHint.style.top = (housingTopY) + 'px';
+            screenHint.innerText = "點擊開關 / 拖曳移動";
+        } else {
+            screenHint.style.display = 'none';
+        }
+
+        let diff = Math.abs((x - centerX) - v);
+        if (screenProgress > 0.9 && !isVirtual && hasImage && diff > 15) {
+            screenBlurTimer++;
+            if (screenBlurTimer > 180) {
+                 ctx.save();
+                 ctx.font = 'bold 14px "微軟正黑體"';
+                 ctx.textAlign = 'center';
+                 let msg = "⬅ 左右移動尋找清晰成像 ➡";
+                 let tw = ctx.measureText(msg).width;
+                 let bx = x; 
+                 let by = housingTopY - 45;
+                 
+                 ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                 ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 5;
+                 safeRoundRect(ctx, bx - tw/2 - 10, by - 15, tw + 20, 30, 15);
+                 ctx.fill();
+                 ctx.shadowBlur = 0;
+                 
+                 ctx.beginPath();
+                 ctx.moveTo(bx, by + 15);
+                 ctx.lineTo(bx - 6, by + 21);
+                 ctx.lineTo(bx + 6, by + 21);
+                 ctx.fill();
+
+                 ctx.fillStyle = '#E65100';
+                 ctx.textBaseline = 'middle';
+                 ctx.fillText(msg, bx, by);
+                 ctx.restore();
+            }
+        } else {
+            screenBlurTimer = 0;
+        }
+
+        ctx.restore();
+    }
+
+    function drawCatPaw(cx, cy) {
+        const lensTopY = cy - (LENS_HEIGHT / 2);
+        const initialPawBottomY = lensTopY - 80;
+        const finalPawBottomY = cy;
+        let currentPawBottomY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
+        
+        ctx.save();
+        ctx.translate(cx, currentPawBottomY);
+        const furColor = '#FFA000'; const padColor = '#FFECB3'; 
+        ctx.fillStyle = furColor; ctx.beginPath(); ctx.moveTo(-35, 0); ctx.lineTo(-35, -2000); ctx.lineTo(35, -2000); ctx.lineTo(35, 0); ctx.quadraticCurveTo(0, 20, -35, 0); ctx.fill();
+        ctx.strokeStyle = '#E65100'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-35, -2000); ctx.lineTo(-35, 0); ctx.quadraticCurveTo(0, 20, 35, 0); ctx.lineTo(35, -2000); ctx.stroke();
+        ctx.fillStyle = padColor; ctx.beginPath(); ctx.ellipse(0, -15, 15, 12, 0, 0, Math.PI*2); ctx.fill();
+        [ -20, 0, 20 ].forEach(offsetX => { ctx.fillStyle = furColor; ctx.beginPath(); ctx.arc(offsetX, 5, 10, 0, Math.PI*2); ctx.fill(); ctx.stroke(); });
+        
+        if (showPawHint && pawProgress < 0.1 && !isPawDragging) {
+            // V52: Revert to "Pull Me" speech bubble style
+            ctx.fillStyle = '#455A64'; ctx.font = 'bold 14px "微軟正黑體"'; ctx.textAlign = 'center'; ctx.save(); ctx.translate(50, -20);
+            ctx.fillStyle = 'white'; ctx.strokeStyle = '#455A64'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, -10); ctx.lineTo(60, -10); ctx.quadraticCurveTo(70, -10, 70, -20); ctx.lineTo(70, -40); ctx.quadraticCurveTo(70, -50, 60, -50); ctx.lineTo(-10, -50); ctx.quadraticCurveTo(-20, -50, -20, -40); ctx.lineTo(-20, -20); ctx.quadraticCurveTo(-20, -10, -10, -10); ctx.lineTo(0, 0); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#455A64'; ctx.fillText("拉我!", 25, -25); ctx.restore();
+        } else if (isPawDragging || pawProgress > 0.05) {
+             // V52: Styled hint while dragging
+             ctx.save();
+             ctx.translate(50, 10); // Position below paw slightly
+             let hintMsg = "⬇ 拖曳遮擋透鏡";
+             ctx.font = 'bold 12px "微軟正黑體"';
+             let tw = ctx.measureText(hintMsg).width;
+             let padding = 10;
+             let bh = 26;
+             
+             ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = 5;
+             ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+             ctx.strokeStyle = '#FFCCBC';
+             ctx.lineWidth = 1;
+             
+             ctx.beginPath();
+             safeRoundRect(ctx, 0, -bh/2, tw + padding*2, bh, 13);
+             ctx.fill();
+             ctx.stroke();
+             ctx.shadowBlur = 0;
+
+             ctx.fillStyle = '#E65100';
+             ctx.textAlign = 'left';
+             ctx.textBaseline = 'middle';
+             ctx.fillText(hintMsg, padding, 0);
+             ctx.restore();
+        }
+
+        ctx.restore();
+    }
+
+    // V53: Clean Infinity Zone
+    function drawInfinityZone() {
+        ctx.save(); ctx.fillStyle = '#F5F5F5'; ctx.fillRect(0, 0, INF_ZONE_WIDTH, height);
+        ctx.beginPath(); ctx.strokeStyle = '#B0BEC5'; ctx.lineWidth = 2; ctx.moveTo(INF_ZONE_WIDTH, 0); for (let y = 0; y < height; y += 10) { ctx.lineTo(INF_ZONE_WIDTH + (y % 20 === 0 ? 5 : -5), y + 5); } ctx.stroke(); 
+        ctx.restore(); 
+    }
+
+    function drawSun() {
+        let sx = -130; 
+        let sy = centerY; 
+        let radius = 220; 
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        
+        let grad = ctx.createRadialGradient(0, 0, 50, 0, 0, radius);
+        grad.addColorStop(0, '#FFF9C4');
+        grad.addColorStop(1, '#FFB74D');
+        
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#F57C00';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, -Math.PI/2, Math.PI/2); 
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        
+        ctx.fillStyle = '#E65100'; 
+        ctx.font = 'bold 24px "微軟正黑體"'; 
+        ctx.textAlign = 'center'; 
+        ctx.textBaseline = 'middle';
+        ctx.fillText('太陽', 160, 0); 
+        
+        ctx.restore();
+    }
+
+    function drawAxis() {
+        ctx.beginPath(); ctx.strokeStyle = '#607D8B'; ctx.lineWidth = 2; ctx.moveTo(0, centerY); ctx.lineTo(width, centerY); ctx.stroke();
+        ctx.fillStyle = '#455A64'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        const h = 8; [f, 2*f].forEach(d => { ctx.beginPath(); ctx.moveTo(centerX+d, centerY-h); ctx.lineTo(centerX+d, centerY+h); ctx.stroke(); ctx.fillText(d===f?'F':'2F', centerX+d, centerY+15); ctx.beginPath(); ctx.moveTo(centerX-d, centerY-h); ctx.lineTo(centerX-d, centerY+h); ctx.stroke(); ctx.fillText(d===f?'F':'2F', centerX-d, centerY+15); });
+    }
+
+    function drawLensPlaceholder() {
+        ctx.save(); ctx.translate(centerX, centerY); ctx.setLineDash([8, 8]); ctx.strokeStyle = '#CFD8DC'; ctx.lineWidth = 3;
+        const phW = 60; const phH = LENS_HEIGHT + 20; safeRoundRect(ctx, -phW/2, -phH/2, phW, phH, 10); ctx.stroke();
+        ctx.fillStyle = '#B0BEC5'; ctx.font = 'bold 18px "微軟正黑體", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const text = "透鏡放置處"; const lineHeight = 24; const startY = -((text.length - 1) * lineHeight) / 2; for (let i = 0; i < text.length; i++) { ctx.fillText(text[i], 0, startY + i * lineHeight); } ctx.restore();
+    }
+
+    function drawPrettyCandle(x, y, w, h, inverted, isImage, opacityScale) {
+        if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) return;
+
+        ctx.save(); ctx.translate(x, y); if (inverted) ctx.scale(1, -1);
+        const flameH = h * 0.35; const bodyH = h - flameH; let bodyColor = isImage ? '#EF5350' : '#D32F2F';
+        ctx.fillStyle = bodyColor; safeRoundRect(ctx, -w/2, -bodyH, w, bodyH, 4); ctx.fill();
+        ctx.strokeStyle = '#3E2723'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -bodyH); ctx.lineTo(0, -bodyH - 4); ctx.stroke();
+        let sway = Math.sin(flameTime) * (w*0.1); let fBaseY = -bodyH - 4;
+        ctx.shadowColor="orange"; ctx.shadowBlur=10; ctx.fillStyle="rgba(255, 167, 38, 0.9)"; ctx.beginPath(); ctx.moveTo(0, fBaseY); ctx.quadraticCurveTo(w, fBaseY-flameH/2, sway, -h); ctx.quadraticCurveTo(-w, fBaseY-flameH/2, 0, fBaseY); ctx.fill(); ctx.shadowBlur=0;
+        ctx.fillStyle="#FFF176"; ctx.beginPath(); ctx.moveTo(0, fBaseY+2); ctx.quadraticCurveTo(w*0.4, fBaseY-flameH*0.4, sway*0.5, -h+flameH*0.3); ctx.quadraticCurveTo(-w*0.4, fBaseY-flameH*0.4, 0, fBaseY+2); ctx.fill(); ctx.restore();
+    }
+
+    function drawLensBody(x, y, type, isDrag) {
+        ctx.save(); ctx.translate(x, y); if (isDrag) { ctx.shadowColor='rgba(0,0,0,0.2)'; ctx.shadowBlur=15; }
+        const h = LENS_HEIGHT; 
+        
+        let w = 40; 
+        const color = (type === 'convex') ? '#009688' : '#9C27B0'; 
+        const fillColor = (type === 'convex') ? 'rgba(0, 150, 136, 0.2)' : 'rgba(156, 39, 176, 0.2)';
+        ctx.strokeStyle = color; ctx.fillStyle = fillColor; ctx.lineWidth = 3;
+
+        ctx.beginPath(); 
+        if (type === 'convex') { 
+            w = 15 + (1500 / f);
+            ctx.moveTo(0, -h/2); ctx.quadraticCurveTo(w, 0, 0, h/2); ctx.quadraticCurveTo(-w, 0, 0, -h/2); 
+        } else { 
+            // V48: Fixed Edge Thickness for Concave, Variable Center
+            let edgeThick = 40; 
+            let centerThick = Math.max(2, edgeThick * (f - 50) / 250); 
+            
+            let halfH = h / 2;
+            let halfEdge = edgeThick / 2;
+            let halfCenter = centerThick / 2;
+
+            ctx.moveTo(-halfEdge, -halfH);
+            ctx.lineTo(halfEdge, -halfH);
+            ctx.quadraticCurveTo(halfCenter, 0, halfEdge, halfH);
+            ctx.lineTo(-halfEdge, halfH);
+            ctx.quadraticCurveTo(-halfCenter, 0, -halfEdge, -halfH);
+        } 
+        ctx.fill(); ctx.stroke();
+        
+        ctx.beginPath(); ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.moveTo(0, -h/2-10); ctx.lineTo(0, h/2+10); ctx.stroke(); ctx.restore();
+    }
+
+    function drawInfinityRays(lensType) {
+        ctx.lineWidth = 2; ctx.strokeStyle = '#29B6F6'; 
+        
+        const rayCount = 7;
+        const spacing = 30; 
+        const rays = [];
+        for(let i=0; i<rayCount; i++) {
+            rays.push(centerY + (i - Math.floor(rayCount/2)) * spacing);
+        }
+
+        const leftStart = INF_ZONE_WIDTH; 
+
+        rays.forEach((y, index) => {
+            let isBlocked = false; 
+            
+            const lensTopY = centerY - (LENS_HEIGHT / 2);
+            const initialPawBottomY = lensTopY - 80;
+            const finalPawBottomY = centerY;
+            let currentPawBottomY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
+            let fingerTipY = currentPawBottomY + 15;
+            
+            if (y < fingerTipY) isBlocked = true;
+
+            if (isBlocked) {
+                // V48: Changed blocked color to gray
+                ctx.beginPath(); ctx.strokeStyle = '#CFD8DC'; ctx.moveTo(leftStart, y); ctx.lineTo(centerX - 10, y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(centerX - 15, y - 5); ctx.lineTo(centerX - 5, y + 5); ctx.moveTo(centerX - 15, y + 5); ctx.lineTo(centerX - 5, y - 5); ctx.stroke();
+                ctx.strokeStyle = '#29B6F6'; 
+                return; 
+            }
+            
+            ctx.beginPath(); ctx.moveTo(leftStart, y); ctx.lineTo(centerX, y); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX, y);
+            
+            if (lensType === 'convex') { 
+                let slope = (centerY - y) / f; 
+                ctx.lineTo(width, y + slope * (width - centerX)); 
+            } else { 
+                let slope = (y - centerY) / f; 
+                ctx.lineTo(width, y + slope * (width - centerX)); 
+            }
+            ctx.stroke();
+            
+            if (lensType === 'concave' && y !== centerY) {
+                ctx.setLineDash([5, 5]); 
+                ctx.strokeStyle = 'rgba(41, 182, 246, 0.4)'; 
+                ctx.beginPath(); ctx.moveTo(centerX, y); ctx.lineTo(centerX - f, centerY); ctx.stroke(); 
+                ctx.setLineDash([]); ctx.strokeStyle = '#29B6F6'; 
+            }
+        });
+    }
+
+    function drawPhysicsRays(v, m, hasImage) {
+        const objTipX = centerX - u; const objTipY = centerY - OBJ_HEIGHT;
+        let imgTopX = centerX + v; let imgTopY = centerY - (OBJ_HEIGHT * m);
+        ctx.lineWidth = 2; ctx.lineCap = 'round';
+        let blockParallel = false;
+        const lensTopY = centerY - (LENS_HEIGHT / 2);
+        const initialPawBottomY = lensTopY - 80;
+        const finalPawBottomY = centerY;
+        let currentPawBottomY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
+        let fingerTipY = currentPawBottomY + 15;
+        if (fingerTipY >= objTipY) blockParallel = true;
+
+        if (blockParallel) {
+            // V48: Changed blocked color to gray
+            ctx.strokeStyle = '#CFD8DC'; ctx.beginPath(); ctx.moveTo(objTipX, objTipY); ctx.lineTo(centerX - 10, objTipY); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX-15, objTipY-5); ctx.lineTo(centerX-5, objTipY+5); ctx.moveTo(centerX-15, objTipY+5); ctx.lineTo(centerX-5, objTipY-5); ctx.stroke();
+        } else {
+            ctx.strokeStyle = '#29B6F6'; ctx.beginPath(); ctx.moveTo(objTipX, objTipY); ctx.lineTo(centerX, objTipY); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX, objTipY);
+            if (activeLens === 'convex') {
+                let slope = (centerY - objTipY) / f; ctx.lineTo(width, objTipY + slope * (width - centerX)); ctx.stroke();
+                if (v < 0) { ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(centerX, objTipY); ctx.lineTo(imgTopX, imgTopY); ctx.stroke(); ctx.setLineDash([]); }
+            } else {
+                let slope = (objTipY - centerY) / f; ctx.lineTo(width, objTipY + slope * (width - centerX)); ctx.stroke();
+                ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(centerX, objTipY); ctx.lineTo(centerX - f, centerY); ctx.stroke(); ctx.setLineDash([]);
+            }
+        }
+        ctx.strokeStyle = '#FFA726'; ctx.beginPath(); ctx.moveTo(objTipX, objTipY);
+        let slope2 = (centerY - objTipY) / (centerX - objTipX); ctx.lineTo(width, centerY + slope2 * (width - centerX)); ctx.stroke();
+        if (v < 0) { ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(objTipX, objTipY); ctx.lineTo(imgTopX, imgTopY); ctx.stroke(); ctx.setLineDash([]); }
+        if (blockParallel && activeLens === 'convex' && u > f) {
+            ctx.strokeStyle = '#AB47BC'; ctx.setLineDash([]); 
+            let hitY = centerY + (OBJ_HEIGHT * f) / (u - f);
+            if (isFinite(hitY) && Math.abs(hitY) < 5000) {
+                ctx.beginPath(); ctx.moveTo(objTipX, objTipY); ctx.lineTo(centerX, hitY); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(centerX, hitY); ctx.lineTo(width, hitY); ctx.stroke();
+            }
+        }
+    }
+
+    function updateTag(x, y, h, m, v, isInf, pawP, manualText) {
+        let text = ""; 
+        let isVirtual = (v < 0);
+        let color = "#2E7D32"; let bg = "#E8F5E9"; let border = "#4CAF50";
+
+        if (manualText) {
+            text = manualText;
+            if (activeLens === 'concave' || isVirtual) {
+                 color = "#E65100"; bg = "#FFF3E0"; border = "#FF9800";
+            }
+        } else {
+            if (pawP > 0.1 && !isVirtual) text += "[成像變暗] "; 
+            if (isInf) {
+                if (activeLens === 'convex') { text = "焦點上的亮點 (實像)"; isVirtual = false; }
+                else { text = "(虛像)"; isVirtual = true; }
+            } else {
+                let absM = Math.abs(m);
+                if (Math.abs(absM - 1) < 0.05) text += "相等"; else if (absM < 1) text += "縮小"; else text += "放大";
+                text += (m < 0) ? "倒立" : "正立"; text += isVirtual ? "虛像" : "實像";
+                if (activeLens === 'convex' && Math.abs(u - 2*f) < 5) text = "相等倒立實像";
+            }
+            if (isVirtual) { color = "#E65100"; bg = "#FFF3E0"; border = "#FF9800"; }
+        }
+        
+        resultTag.innerText = text; resultTag.style.display = 'block';
+        resultTag.style.background = bg; resultTag.style.color = color; resultTag.style.borderColor = border;
+        resultTag.style.left = x + 'px'; resultTag.style.top = y + 'px';
+    }
+
+    function updateParallelTag() {
+        resultTag.innerText = "平行光不成像"; resultTag.style.background = '#FFEBEE'; resultTag.style.color = '#D32F2F'; resultTag.style.borderColor = '#D32F2F';
+        resultTag.style.display = 'block'; resultTag.style.left = (centerX + f + 50) + 'px'; resultTag.style.top = (centerY - OBJ_HEIGHT) + 'px';
+    }
+
+    function drawComparisonWindow(v, m, hasImage, brightness, isVirtual, isFocus) {
+        const winW = 380; const winH = 220; const winX = width - winW - 20; const winY = 20; const headH = 40;
+        ctx.save();
+        ctx.shadowColor='rgba(0,0,0,0.3)'; ctx.shadowBlur=20; ctx.fillStyle='#263238'; 
+        safeRoundRect(ctx, winX, winY, winW, winH, 12); ctx.fill(); ctx.shadowBlur=0;
+        // Header Background
+        ctx.fillStyle = '#263238';
+        ctx.beginPath(); ctx.moveTo(winX, winY+headH); ctx.lineTo(winX+winW, winY+headH);
+        ctx.lineTo(winX+winW, winY+12); ctx.quadraticCurveTo(winX+winW, winY, winX+winW-12, winY);
+        ctx.lineTo(winX+12, winY); ctx.quadraticCurveTo(winX, winY, winX, winY+12); ctx.closePath(); ctx.fill();
+        
+        // Header Text (V50: Centered vertically)
+        ctx.fillStyle='white'; ctx.font='bold 18px "微軟正黑體"'; ctx.textAlign='left';
+        ctx.textBaseline = 'middle'; // Set baseline to middle
+        ctx.fillText('📺 物像對照', winX+20, winY + headH / 2); // Draw at the vertical center of the header
+
+        // Content Area
+        ctx.fillStyle='white'; 
+        ctx.beginPath(); ctx.moveTo(winX, winY+headH); ctx.lineTo(winX+winW, winY+headH);
+        ctx.lineTo(winX+winW, winY+winH-12); ctx.quadraticCurveTo(winX+winW, winY+winH, winX+winW-12, winY+winH);
+        ctx.lineTo(winX+12, winY+winH); ctx.quadraticCurveTo(winX, winY+winH, winX, winY+winH-12); ctx.closePath(); ctx.fill();
+
+        const midX = winX + winW / 2; const leftCenterX = winX + winW * 0.25; const rightCenterX = winX + winW * 0.75;
+        
+        // V50: Reset textBaseline for content labels
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic'; 
+        const labelY = winY + winH - 15; 
+
+        const contentAreaTop = winY + headH; const contentAreaHeight = winH - headH - 30; 
+        const imgCenterY = contentAreaTop + contentAreaHeight / 2;
+        ctx.strokeStyle='#EEEEEE'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(midX, winY+headH+10); ctx.lineTo(midX, winY+winH-10); ctx.stroke();
+        ctx.fillStyle='#78909C'; ctx.font='bold 14px "微軟正黑體"';
+        ctx.fillText('原物', leftCenterX, labelY);
+        
+        let status = "";
+        if (activeLens === 'concave' || isVirtual) status = "無法在紙屏上成像(虛像)"; 
+        else if (!hasImage || isFocus) status = "平行光不成像"; 
+        else {
+            if (isInfinity) status = "焦點亮點";
+            else {
+                let diff = Math.abs(screenX - v);
+                if (diff < 15) status = "屏幕成像清晰"; else status = "屏幕成像模糊"; 
+            }
+        }
+        if (screenProgress < 0.9) status = "投影幕未展開";
+        ctx.fillText(status, rightCenterX, labelY);
+
+        ctx.save(); ctx.beginPath(); ctx.rect(winX, winY + headH, winW, winH - headH - 25); ctx.clip();
+        
+        if (!isInfinity) {
+            let h0 = OBJ_HEIGHT * 0.8;
+            drawPrettyCandle(leftCenterX, imgCenterY + h0/2, OBJ_WIDTH*0.8, h0, false, false, 1.0);
+        } else {
+            // Enlarged Sun for Comparison
+            ctx.save(); 
+            let gradSun = ctx.createRadialGradient(leftCenterX, imgCenterY, 30, leftCenterX, imgCenterY, 85);
+            gradSun.addColorStop(0, '#FFF176');
+            gradSun.addColorStop(0.5, '#FF9800');
+            gradSun.addColorStop(1, 'rgba(255, 152, 0, 0)');
+            ctx.fillStyle = gradSun;
+            ctx.beginPath(); ctx.arc(leftCenterX, imgCenterY, 85, 0, Math.PI*2); ctx.fill();
+            
+            // Solid Core
+            ctx.fillStyle='#F57C00'; ctx.beginPath(); ctx.arc(leftCenterX, imgCenterY, 35, 0, Math.PI*2); ctx.fill(); 
+            ctx.restore();
+        }
+
+        if (screenProgress > 0.9 && !isFocus && !isVirtual && hasImage) {
+            if (isInfinity && activeLens === 'convex') {
+                let diff = Math.abs(screenX - f);
+                let isClear = diff < 15;
+                let blur = diff * 0.15;
+                if(!isFinite(blur)) blur = 0;
+                
+                let opacity = Math.max(0.05, 1 - blur/30) * brightness; 
+                
+                ctx.save(); 
+                if(!isClear) ctx.filter = `blur(${blur}px)`;
+                ctx.globalAlpha = opacity;
+
+                let grad = ctx.createRadialGradient(rightCenterX, imgCenterY, 0, rightCenterX, imgCenterY, 25);
+                grad.addColorStop(0, 'rgba(255, 235, 59, 1)');
+                grad.addColorStop(0.5, 'rgba(255, 152, 0, 0.6)');
+                grad.addColorStop(1, 'rgba(255, 87, 34, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath(); ctx.arc(rightCenterX, imgCenterY, 25, 0, Math.PI*2); ctx.fill();
+
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath(); ctx.arc(rightCenterX, imgCenterY, 4, 0, Math.PI*2); ctx.fill();
+                
+                if (isClear) {
+                    ctx.fillStyle = '#FF3D00';
+                    ctx.font = 'bold 12px "微軟正黑體"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText("⚡ 能量集中", rightCenterX, imgCenterY + 40);
+                }
+
+                ctx.restore();
+            }
+            else if (activeLens === 'convex' && v > 0 && isFinite(v)) {
+                let blur = Math.abs(screenX - v) * 0.15;
+                if(!isFinite(blur)) blur = 0;
+                let opacity = Math.max(0.05, 1 - blur/30) * brightness; 
+                ctx.save(); ctx.filter = `blur(${blur}px)`; ctx.globalAlpha = opacity;
+                let pM = Math.abs(m); 
+                if(!isFinite(pM)) pM=0;
+                let pH = OBJ_HEIGHT*0.8*pM; let pW = OBJ_WIDTH*0.8*pM;
+                if (pH > 200) { let r = 200/pH; pH=200; pW*=r; }
+                let baseDrawY; if (m < 0) { baseDrawY = imgCenterY - pH/2; } else { baseDrawY = imgCenterY + pH/2; }
+                drawPrettyCandle(rightCenterX, baseDrawY, pW, pH, (m < 0), true, 1.0);
+                ctx.restore();
+            }
+        }
+        ctx.restore(); ctx.restore(); 
+    }
+
+    function toggleEye() {
+        showEye = !showEye;
+        if(!showEye) eyeTag.style.display = 'none';
+        if(showEye) eyePos = { x: width - 150, y: height - 150 };
+    }
+
+    function startDrag(type, e) {
+        if(e.preventDefault) e.preventDefault();
+        dragTarget = { type: 'lens', lensType: type };
+        const pos = getMousePos(e); floatPos = { x: pos.x, y: pos.y };
+    }
+
+    function onDown(e) {
+        if(e.preventDefault) e.preventDefault();
+        const pos = getMousePos(e);
+        const mx = pos.x; const my = pos.y;
+        
+        if (activeLens) {
+            const lensTopY = centerY - (LENS_HEIGHT / 2);
+            const initialPawBottomY = lensTopY - 80;
+            const finalPawBottomY = centerY;
+            let pawY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
+            if (Math.abs(mx - centerX) < 40 && my > pawY - 50 && my < pawY + 50) {
+                isPawDragging = true; showPawHint = false; hintText.style.opacity = 0; return;
+            }
+        }
+
+        if (showEye && Math.abs(mx - eyePos.x) < 40 && Math.abs(my - eyePos.y) < 40) {
+            dragTarget = { type: 'eye', offsetX: mx - eyePos.x, offsetY: my - eyePos.y };
+            return;
+        }
+
+        if (activeLeaf && Math.abs(mx - activeLeaf.x) < 40 && Math.abs(my - activeLeaf.y) < 60) {
+            isLeafDragging = true;
+            leafDragOffset = { x: mx - activeLeaf.x, y: my - activeLeaf.y };
+            return;
+        }
+
+        if (activeLens) {
+            let housingBottomY = centerY - SCREEN_OFFSET_Y;
+            let housingTopY = housingBottomY - SCREEN_HOUSING_H;
+            let currentH = screenProgress * SCREEN_MAX_H;
+            let handleY = housingBottomY + currentH;
+            let sx = centerX + screenX;
+            let isHit = false;
+            if (Math.abs(mx - sx) < 40 && my > housingTopY && my < housingBottomY) isHit = true;
+            if (screenProgress > 0.1 && Math.abs(mx - sx) < 40 && my > housingBottomY && my < handleY) isHit = true;
+            if (Math.abs(mx - sx) < 40 && Math.abs(my - handleY) < 30) isHit = true;
+            if (isHit) {
+                isScreenDragging = true;
+                dragOffsetX = mx - sx;
+                screenDragStartPos = { x: mx, y: my }; 
+                return;
+            }
+        }
+
+        if (isInfinity && mx < INF_ZONE_WIDTH) {
+            dragTarget = 'object';
+            dragOffsetX = 0; 
+            return;
+        }
+
+        let candleX = centerX - u;
+        if (!isInfinity && Math.abs(mx - candleX) < 40 && Math.abs(my - centerY) < OBJ_HEIGHT + 50) {
+            dragTarget = 'object';
+            dragOffsetX = mx - candleX;
+            return;
+        }
+    }
+
+    function onMove(e) {
+        const pos = getMousePos(e);
+        const mx = pos.x; const my = pos.y;
+
+        if (isPawDragging) {
+            const lensTopY = centerY - (LENS_HEIGHT / 2);
+            const initialPawBottomY = lensTopY - 80;
+            const finalPawBottomY = centerY;
+            let newP = (my - initialPawBottomY) / (finalPawBottomY - initialPawBottomY);
+            if (newP < 0) newP = 0; if (newP > 1) newP = 1;
+            pawProgress = newP; canvas.style.cursor = 'grab'; return;
+        }
+
+        if (isScreenDragging) {
+            let newScreenX = mx - dragOffsetX - centerX;
+            if (newScreenX < 0) newScreenX = 0; 
+            screenX = newScreenX;
+            canvas.style.cursor = 'ew-resize';
+            return;
+        }
+
+        if (isLeafDragging && activeLeaf) {
+            activeLeaf.x = mx - leafDragOffset.x;
+            activeLeaf.y = my - leafDragOffset.y;
+            canvas.style.cursor = 'grabbing';
+            return;
+        }
+
+        if (dragTarget) {
+            if (dragTarget === 'object') {
+                if (mx < INF_ZONE_WIDTH) {
+                    isInfinity = true;
+                } else {
+                    isInfinity = false;
+                    let newU = centerX - (mx - dragOffsetX);
+                    if (newU < 15) newU = 15; if (newU > width/2 - 20) newU = width/2 - 20;
+                    if (Math.abs(newU - f) < 8) newU = f; if (Math.abs(newU - 2*f) < 8) newU = 2*f;
+                    u = newU;
+                }
+            } else if (dragTarget.type === 'eye') {
+                let newX = mx - dragTarget.offsetX;
+                let newY = my - dragTarget.offsetY;
+                if (newX < 0) newX = 0; if (newX > width) newX = width;
+                if (newY < 0) newY = 0; if (newY > height) newY = height;
+                eyePos.x = newX; eyePos.y = newY;
+            } else if (dragTarget.type === 'lens') {
+                floatPos = {x: mx, y: my};
+            }
+        } else {
+            let cursor = 'default';
+            if (activeLeaf && Math.abs(mx - activeLeaf.x) < 40 && Math.abs(my - activeLeaf.y) < 60) cursor = 'grab';
+            else if (activeLens) {
+                const lensTopY = centerY - (LENS_HEIGHT / 2);
+                const initialPawBottomY = lensTopY - 80;
+                const finalPawBottomY = centerY;
+                let pawY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
+                if (Math.abs(mx - centerX) < 40 && my > pawY - 50 && my < pawY + 50) cursor = 'grab';
+                let housingBottomY = centerY - SCREEN_OFFSET_Y;
+                let currentH = screenProgress * SCREEN_MAX_H;
+                let sx = centerX + screenX;
+                if (Math.abs(mx - sx) < 40 && my > housingBottomY - 25 && my < housingBottomY + currentH + 20) cursor = 'pointer';
+            }
+            if (cursor === 'default') {
+                if (showEye && Math.abs(mx - eyePos.x) < 30 && Math.abs(my - eyePos.y) < 30) cursor = 'grab';
+                else if (isInfinity && mx < INF_ZONE_WIDTH) cursor = 'grab'; 
+                else if (!isInfinity && Math.abs(mx - (centerX - u)) < 40) cursor = 'ew-resize';
+            }
+            canvas.style.cursor = cursor;
+        }
+    }
+
+    function onUp(e) {
+        const pos = getMousePos(e);
+        if (isPawDragging) { isPawDragging = false; canvas.style.cursor = 'default'; return; }
+        if (isScreenDragging) {
+            isScreenDragging = false;
+            let dist = Math.sqrt(Math.pow(pos.x - screenDragStartPos.x, 2) + Math.pow(pos.y - screenDragStartPos.y, 2));
+            if (dist < 5) { if (screenProgress < 0.5) animateScreenSnap(1); else animateScreenSnap(0); }
+            canvas.style.cursor = 'default';
+            return;
+        }
+        if (isLeafDragging) {
+            isLeafDragging = false;
+            canvas.style.cursor = 'default';
+            return;
+        }
+
+        if (!dragTarget) return;
+        if (dragTarget.type === 'lens') {
+            if (Math.abs(pos.x - centerX) < 100 && Math.abs(pos.y - centerY) < 150) {
+                activeLens = dragTarget.lensType;
+                pawProgress = 0; showPawHint = true;
+                hintText.innerText = "試試看！拖曳蠟燭改變位置，並拉下投影幕觀察成像";
+            }
+        }
+        dragTarget = null; canvas.style.cursor = 'default';
+    }
+
+    function animateScreenSnap(target) {
+        let current = screenProgress;
+        let step = (target - current) * 0.2;
+        function stepAnim() {
+            if (Math.abs(target - current) < 0.01) { screenProgress = target; return; }
+            current += step; screenProgress = current; requestAnimationFrame(stepAnim);
+        }
+        stepAnim();
+    }
+
+    function toggleGrid() {
+        showGrid = !showGrid;
+        if (showGrid) mainContainer.classList.add('grid-visible');
+        else mainContainer.classList.remove('grid-visible');
+        document.getElementById('btnGrid').classList.toggle('active');
+    }
+
+    init();
+</script>
+</body>
+</html>
