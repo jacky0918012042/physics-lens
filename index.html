@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>V54.0 焦點標籤顏色修正版</title>
+    <title>V65.0 貓掌提示語邏輯修正版</title>
     <style>
         :root { --bg-color: #FFFFFF; --grid-line: #CFD8DC; }
         body { margin: 0; padding: 0; display: flex; height: 100vh; font-family: "微軟正黑體", sans-serif; overflow: hidden; background-color: var(--bg-color); user-select: none; -webkit-user-select: none; }
@@ -112,6 +112,7 @@
     let pawProgress = 0; 
     let isPawDragging = false;
     let showPawHint = true;
+    let hasCandleBeenMoved = false;
 
     let screenX = 400; 
     let screenProgress = 0; 
@@ -224,10 +225,13 @@
             let dist = Math.sqrt(dx*dx + dy*dy);
 
             if (dist < 35) { 
-                activeLeaf.burnLevel = Math.min(100, activeLeaf.burnLevel + 0.5); 
+                // V64: Burn rate related to paw progress (less cover = faster burn)
+                let energyFactor = Math.max(0.05, 1 - pawProgress);
+                
+                activeLeaf.burnLevel = Math.min(100, activeLeaf.burnLevel + 0.6 * energyFactor); 
                 
                 if (activeLeaf.burnLevel > 5) {
-                    if (Math.random() < 0.6) {
+                    if (Math.random() < 0.6 * energyFactor) {
                         smokeParticles.push({
                             x: activeLeaf.x + (Math.random()-0.5)*15,
                             y: activeLeaf.y - 10,
@@ -344,6 +348,7 @@
                 if (isInfinity) {
                     drawInfinityRays(activeLens);
                 } else {
+                    // V62: Physics rays now ONLY draw blue and blocked rays
                     drawPhysicsRays(v, m, hasImage);
                 }
             }
@@ -358,6 +363,12 @@
                 drawLensBody(centerX, centerY, activeLens, false);
                 drawCatPaw(centerX, centerY); 
             }
+            
+            // V62: Draw Center Ray (Orange) AFTER Paw
+            if (activeLens && !isInfinity && (!dragTarget || dragTarget.type !== 'lens')) {
+                drawCenterRay(v, m);
+            }
+
             if (dragTarget && dragTarget.type === 'lens') {
                 drawLensBody(floatPos.x, floatPos.y, dragTarget.lensType, true);
             }
@@ -426,7 +437,6 @@
                 imgX = (activeLens === 'convex') ? centerX + f : centerX - f;
                 imgY = centerY;
                 if (activeLens === 'concave') {
-                      // V54: Adjusted Y again to be safe
                       updateTag(imgX, centerY + 70, 0, 0, v, true, 0, "虛像");
                 }
                 else {
@@ -439,7 +449,6 @@
                 }
 
             } else if (activeLens && isFocus) {
-                // V54: Use updateParallelTag for RED color at focus
                 updateParallelTag();
             } else if (activeLens && !hasImage) {
                 updateParallelTag();
@@ -756,6 +765,9 @@
     }
 
     function drawCatPaw(cx, cy) {
+        // V55: Check for virtual status
+        const isVirtualStatus = (activeLens === 'concave') || (activeLens === 'convex' && !isInfinity && u < f);
+
         const lensTopY = cy - (LENS_HEIGHT / 2);
         const initialPawBottomY = lensTopY - 80;
         const finalPawBottomY = cy;
@@ -763,46 +775,105 @@
         
         ctx.save();
         ctx.translate(cx, currentPawBottomY);
+        
+        // V55: Fade paw if virtual
+        if (isVirtualStatus) {
+            ctx.globalAlpha = 0.3;
+        }
+
         const furColor = '#FFA000'; const padColor = '#FFECB3'; 
         ctx.fillStyle = furColor; ctx.beginPath(); ctx.moveTo(-35, 0); ctx.lineTo(-35, -2000); ctx.lineTo(35, -2000); ctx.lineTo(35, 0); ctx.quadraticCurveTo(0, 20, -35, 0); ctx.fill();
         ctx.strokeStyle = '#E65100'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-35, -2000); ctx.lineTo(-35, 0); ctx.quadraticCurveTo(0, 20, 35, 0); ctx.lineTo(35, -2000); ctx.stroke();
         ctx.fillStyle = padColor; ctx.beginPath(); ctx.ellipse(0, -15, 15, 12, 0, 0, Math.PI*2); ctx.fill();
         [ -20, 0, 20 ].forEach(offsetX => { ctx.fillStyle = furColor; ctx.beginPath(); ctx.arc(offsetX, 5, 10, 0, Math.PI*2); ctx.fill(); ctx.stroke(); });
         
-        if (showPawHint && pawProgress < 0.1 && !isPawDragging) {
-            // V52: Revert to "Pull Me" speech bubble style
-            ctx.fillStyle = '#455A64'; ctx.font = 'bold 14px "微軟正黑體"'; ctx.textAlign = 'center'; ctx.save(); ctx.translate(50, -20);
-            ctx.fillStyle = 'white'; ctx.strokeStyle = '#455A64'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, -10); ctx.lineTo(60, -10); ctx.quadraticCurveTo(70, -10, 70, -20); ctx.lineTo(70, -40); ctx.quadraticCurveTo(70, -50, 60, -50); ctx.lineTo(-10, -50); ctx.quadraticCurveTo(-20, -50, -20, -40); ctx.lineTo(-20, -20); ctx.quadraticCurveTo(-20, -10, -10, -10); ctx.lineTo(0, 0); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#455A64'; ctx.fillText("拉我!", 25, -25); ctx.restore();
-        } else if (isPawDragging || pawProgress > 0.05) {
-             // V52: Styled hint while dragging
-             ctx.save();
-             ctx.translate(50, 10); // Position below paw slightly
-             let hintMsg = "⬇ 拖曳遮擋透鏡";
-             ctx.font = 'bold 12px "微軟正黑體"';
-             let tw = ctx.measureText(hintMsg).width;
-             let padding = 10;
-             let bh = 26;
-             
-             ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = 5;
-             ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-             ctx.strokeStyle = '#FFCCBC';
-             ctx.lineWidth = 1;
-             
-             ctx.beginPath();
-             safeRoundRect(ctx, 0, -bh/2, tw + padding*2, bh, 13);
-             ctx.fill();
-             ctx.stroke();
-             ctx.shadowBlur = 0;
+        // V65: Modified Hint Logic
+        // Only show if NOT virtual status
+        if (!isVirtualStatus) {
+            // Case 1: Idle at top
+            if (pawProgress < 0.05 && !isPawDragging) {
+                 // "Pull me" hint
+                 ctx.save();
+                 ctx.translate(0, 60); 
+                 let hintMsg = "拉我!";
+                 ctx.font = 'bold 14px "微軟正黑體"';
+                 ctx.textAlign = 'center'; 
+                 ctx.textBaseline = 'middle';
 
-             ctx.fillStyle = '#E65100';
-             ctx.textAlign = 'left';
-             ctx.textBaseline = 'middle';
-             ctx.fillText(hintMsg, padding, 0);
-             ctx.restore();
+                 let tw = ctx.measureText(hintMsg).width;
+                 let padding = 15;
+                 let bh = 32;
+                 let bx = 0; let by = 0;
+
+                 ctx.fillStyle = 'white'; ctx.strokeStyle = '#455A64'; ctx.lineWidth = 2;
+                 ctx.beginPath();
+                 ctx.moveTo(0, -bh/2 - 10);
+                 ctx.lineTo(-10, -bh/2);
+                 ctx.lineTo(10, -bh/2);
+                 ctx.closePath();
+                 ctx.fill(); ctx.stroke();
+
+                 safeRoundRect(ctx, bx - tw/2 - padding, by - bh/2, tw + padding*2, bh, 16);
+                 ctx.fill(); ctx.stroke();
+                 
+                 ctx.fillStyle = '#455A64';
+                 ctx.fillText(hintMsg, bx, by);
+                 ctx.restore();
+            }
+            // Case 2: Dragging
+            else if (isPawDragging) {
+                 // "Drag to block" hint
+                 ctx.save();
+                 ctx.translate(50, 10); 
+                 let hintMsg = "⬇ 拖曳遮擋透鏡";
+                 ctx.font = 'bold 12px "微軟正黑體"';
+                 let tw = ctx.measureText(hintMsg).width;
+                 let padding = 10;
+                 let bh = 26;
+                 
+                 ctx.shadowColor = 'rgba(0,0,0,0.15)'; ctx.shadowBlur = 5;
+                 ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                 ctx.strokeStyle = '#FFCCBC';
+                 ctx.lineWidth = 1;
+                 
+                 ctx.beginPath();
+                 safeRoundRect(ctx, 0, -bh/2, tw + padding*2, bh, 13);
+                 ctx.fill();
+                 ctx.stroke();
+                 ctx.shadowBlur = 0;
+
+                 ctx.fillStyle = '#E65100';
+                 ctx.textAlign = 'left';
+                 ctx.textBaseline = 'middle';
+                 ctx.fillText(hintMsg, padding, 0);
+                 ctx.restore();
+            }
+            // Case 3: Released mid-way -> No hint shown
         }
 
         ctx.restore();
+    }
+
+    // V62: New function to draw center ray on top
+    function drawCenterRay(v, m) {
+         const objTipX = centerX - u; const objTipY = centerY - OBJ_HEIGHT;
+         let imgTopX = centerX + v; let imgTopY = centerY - (OBJ_HEIGHT * m);
+
+         ctx.lineWidth = 2; ctx.lineCap = 'round';
+         ctx.strokeStyle = '#FFA726';
+         ctx.beginPath(); ctx.moveTo(objTipX, objTipY);
+         let slope2 = (centerY - objTipY) / (centerX - objTipX);
+         ctx.lineTo(width, centerY + slope2 * (width - centerX));
+         ctx.stroke();
+
+         if (v < 0) {
+             ctx.setLineDash([5, 5]);
+             ctx.beginPath();
+             ctx.moveTo(objTipX, objTipY);
+             ctx.lineTo(imgTopX, imgTopY);
+             ctx.stroke();
+             ctx.setLineDash([]);
+         }
     }
 
     // V53: Clean Infinity Zone
@@ -979,9 +1050,9 @@
                 ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(centerX, objTipY); ctx.lineTo(centerX - f, centerY); ctx.stroke(); ctx.setLineDash([]);
             }
         }
-        ctx.strokeStyle = '#FFA726'; ctx.beginPath(); ctx.moveTo(objTipX, objTipY);
-        let slope2 = (centerY - objTipY) / (centerX - objTipX); ctx.lineTo(width, centerY + slope2 * (width - centerX)); ctx.stroke();
-        if (v < 0) { ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(objTipX, objTipY); ctx.lineTo(imgTopX, imgTopY); ctx.stroke(); ctx.setLineDash([]); }
+        
+        // V62: Removed Orange Ray from here. Moved to drawCenterRay.
+
         if (blockParallel && activeLens === 'convex' && u > f) {
             ctx.strokeStyle = '#AB47BC'; ctx.setLineDash([]); 
             let hitY = centerY + (OBJ_HEIGHT * f) / (u - f);
@@ -1160,7 +1231,10 @@
         const pos = getMousePos(e);
         const mx = pos.x; const my = pos.y;
         
-        if (activeLens) {
+        // V55: Check virtual status to disable dragging
+        const isVirtualStatus = (activeLens === 'concave') || (activeLens === 'convex' && !isInfinity && u < f);
+
+        if (activeLens && !isVirtualStatus) {
             const lensTopY = centerY - (LENS_HEIGHT / 2);
             const initialPawBottomY = lensTopY - 80;
             const finalPawBottomY = centerY;
@@ -1222,7 +1296,10 @@
             const initialPawBottomY = lensTopY - 80;
             const finalPawBottomY = centerY;
             let newP = (my - initialPawBottomY) / (finalPawBottomY - initialPawBottomY);
-            if (newP < 0) newP = 0; if (newP > 1) newP = 1;
+            if (newP < 0) newP = 0; 
+            // V63: Limit max paw progress to exactly 4/9 of lens coverage
+            // Calculation: 25.56px above center / 310px total travel = ~0.918
+            if (newP > 0.918) newP = 0.918; 
             pawProgress = newP; canvas.style.cursor = 'grab'; return;
         }
 
@@ -1243,6 +1320,12 @@
 
         if (dragTarget) {
             if (dragTarget === 'object') {
+                // V57: Hide hint if candle moved
+                if (!hasCandleBeenMoved) {
+                    hasCandleBeenMoved = true;
+                    hintText.style.opacity = 0;
+                }
+
                 if (mx < INF_ZONE_WIDTH) {
                     isInfinity = true;
                 } else {
@@ -1263,13 +1346,19 @@
             }
         } else {
             let cursor = 'default';
+            // V55: Cursor Check for virtual status
+            const isVirtualStatus = (activeLens === 'concave') || (activeLens === 'convex' && !isInfinity && u < f);
+
             if (activeLeaf && Math.abs(mx - activeLeaf.x) < 40 && Math.abs(my - activeLeaf.y) < 60) cursor = 'grab';
             else if (activeLens) {
                 const lensTopY = centerY - (LENS_HEIGHT / 2);
                 const initialPawBottomY = lensTopY - 80;
                 const finalPawBottomY = centerY;
                 let pawY = initialPawBottomY + (pawProgress * (finalPawBottomY - initialPawBottomY));
-                if (Math.abs(mx - centerX) < 40 && my > pawY - 50 && my < pawY + 50) cursor = 'grab';
+                
+                // Only change cursor if NOT virtual
+                if (!isVirtualStatus && Math.abs(mx - centerX) < 40 && my > pawY - 50 && my < pawY + 50) cursor = 'grab';
+                
                 let housingBottomY = centerY - SCREEN_OFFSET_Y;
                 let currentH = screenProgress * SCREEN_MAX_H;
                 let sx = centerX + screenX;
@@ -1278,7 +1367,8 @@
             if (cursor === 'default') {
                 if (showEye && Math.abs(mx - eyePos.x) < 30 && Math.abs(my - eyePos.y) < 30) cursor = 'grab';
                 else if (isInfinity && mx < INF_ZONE_WIDTH) cursor = 'grab'; 
-                else if (!isInfinity && Math.abs(mx - (centerX - u)) < 40) cursor = 'ew-resize';
+                // V59: Updated candle cursor check to include Y axis
+                else if (!isInfinity && Math.abs(mx - (centerX - u)) < 40 && my > centerY - OBJ_HEIGHT - 50 && my < centerY + 20) cursor = 'ew-resize';
             }
             canvas.style.cursor = cursor;
         }
@@ -1305,7 +1395,10 @@
             if (Math.abs(pos.x - centerX) < 100 && Math.abs(pos.y - centerY) < 150) {
                 activeLens = dragTarget.lensType;
                 pawProgress = 0; showPawHint = true;
-                hintText.innerText = "試試看！拖曳蠟燭改變位置，並拉下投影幕觀察成像";
+                // V57: Only show hint if candle hasn't been moved yet
+                if (!hasCandleBeenMoved) {
+                    hintText.innerText = "試試看！拖曳蠟燭改變位置，並拉下投影幕觀察成像";
+                }
             }
         }
         dragTarget = null; canvas.style.cursor = 'default';
