@@ -2,26 +2,30 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>V65.0 貓掌提示語邏輯修正版</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>居澤的好帥透鏡 </title>
     <style>
         :root { --bg-color: #FFFFFF; --grid-line: #CFD8DC; }
         body { margin: 0; padding: 0; display: flex; height: 100vh; font-family: "微軟正黑體", sans-serif; overflow: hidden; background-color: var(--bg-color); user-select: none; -webkit-user-select: none; }
         .main-container { flex: 1; position: relative; background-color: white; }
         .main-container.grid-visible { background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px); background-size: 50px 50px; background-position: center center; }
+        
+        /* 針對手機避免拖曳造成網頁捲動 */
+        canvas { display: block; width: 100%; height: 100%; cursor: default; touch-action: none; }
+
         .infinite-mark { position: absolute; top: 20px; left: 20px; color: #78909C; font-weight: bold; font-size: 16px; pointer-events: none; z-index: 5; }
-        .hint-text { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); color: #546E7A; font-size: 18px; font-weight: bold; pointer-events: none; opacity: 0.9; text-align: center; border: 2px solid #90A4AE; padding: 15px 30px; border-radius: 50px; background: rgba(255,255,255,0.95); box-shadow: 0 4px 15px rgba(0,0,0,0.1); z-index: 0; transition: opacity 0.5s; }
+        .hint-text { position: absolute; top: 15%; left: 50%; transform: translateX(-50%); color: #546E7A; font-size: 18px; font-weight: bold; pointer-events: none; opacity: 0.9; text-align: center; border: 2px solid #90A4AE; padding: 15px 30px; border-radius: 50px; background: rgba(255,255,255,0.95); box-shadow: 0 4px 15px rgba(0,0,0,0.1); z-index: 0; transition: opacity 0.5s; width: 80%; max-width: 500px; }
         .result-tag { position: absolute; padding: 8px 18px; border-radius: 50px; font-size: 16px; font-weight: bold; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 10px rgba(0,0,0,0.15); transform: translate(-50%, -50%); display: none; z-index: 50; border: 2px solid; background: white; }
         .eye-tag { position: absolute; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: bold; pointer-events: none; white-space: nowrap; display: none; z-index: 60; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
         .screen-hint { position: absolute; font-size: 12px; font-weight: bold; color: #E65100; background: rgba(255,255,255,0.9); padding: 6px 12px; border-radius: 20px; pointer-events: none; display: none; z-index: 45; white-space: nowrap; border: 1px solid #FFCCBC; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
         
-        .eye-btn-base { position: absolute; right: 100px; top: 50%; transform: translateY(-50%); width: 60px; height: 60px; border-radius: 50%; display: none; cursor: pointer; z-index: 80; align-items: center; justify-content: center; font-size: 30px; transition: all 0.3s ease; }
+        .eye-btn-base { position: absolute; right: 50px; top: 50%; transform: translateY(-50%); width: 60px; height: 60px; border-radius: 50%; display: none; cursor: pointer; z-index: 80; align-items: center; justify-content: center; font-size: 30px; transition: all 0.3s ease; }
         .eye-btn-pulse { background: white; border: 3px solid #039BE5; color: #039BE5; animation: pulse-blue 1.5s infinite; }
         .eye-btn-close { background: #FFEBEE; border: 3px solid #D32F2F; color: #D32F2F; animation: none; box-shadow: 0 4px 10px rgba(0,0,0,0.2); font-weight: bold; }
         @keyframes pulse-blue { 0% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(3, 155, 229, 0.7); } 70% { transform: translateY(-50%) scale(1.05); box-shadow: 0 0 0 20px rgba(3, 155, 229, 0); } 100% { transform: translateY(-50%) scale(0.95); box-shadow: 0 0 0 0 rgba(3, 155, 229, 0); } }
         
-        /* 倉庫與卡片樣式 */
-        .lens-warehouse { position: absolute; bottom: 30px; left: 30px; display: flex; gap: 20px; z-index: 20; }
+        /* 倉庫與卡片樣式 - 電腦版預設 */
+        .lens-warehouse { position: absolute; bottom: 30px; left: 30px; display: flex; gap: 20px; z-index: 20; transition: all 0.3s; }
         .lens-card { width: 80px; height: 100px; background: white; border: 2px solid #B0BEC5; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: grab; box-shadow: 0 4px 8px rgba(0,0,0,0.1); transition: all 0.2s; position: relative; }
         .lens-card:active { cursor: grabbing; transform: scale(0.95); }
         .lens-label { font-size: 13px; color: #546E7A; font-weight: bold; margin-top: 8px; }
@@ -29,21 +33,46 @@
         /* 禁能狀態樣式 */
         .lens-card.disabled { opacity: 0.5; filter: grayscale(100%); pointer-events: none; cursor: not-allowed; border-color: #ECEFF1; box-shadow: none; }
 
-        .bottom-controls { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: rgba(255, 255, 255, 0.95); padding: 10px 30px; border-radius: 50px; box-shadow: 0 5px 20px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 25px; border: 1px solid #E0E0E0; z-index: 100; }
+        .bottom-controls { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); background: rgba(255, 255, 255, 0.95); padding: 10px 30px; border-radius: 50px; box-shadow: 0 5px 20px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 25px; border: 1px solid #E0E0E0; z-index: 100; transition: all 0.3s; }
         .slider-group { display: flex; align-items: center; gap: 10px; font-weight: bold; color: #546E7A; font-size: 15px; }
         input[type=range] { -webkit-appearance: none; width: 160px; height: 6px; background: #ECEFF1; border-radius: 3px; outline: none; border: 1px solid #CFD8DC; }
         input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; background: #039BE5; border: 3px solid #FFF; border-radius: 50%; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
         .btn-group { padding-left: 20px; border-left: 1px solid #EEE; display: flex; gap: 10px; }
-        .toggle-btn { background: #FFF; border: 1px solid #CFD8DC; padding: 8px 20px; border-radius: 20px; font-size: 14px; font-weight: bold; color: #546E7A; cursor: pointer; transition: all 0.2s; }
+        .toggle-btn { background: #FFF; border: 1px solid #CFD8DC; padding: 8px 20px; border-radius: 20px; font-size: 14px; font-weight: bold; color: #546E7A; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
         .toggle-btn.active { background: #039BE5; color: white; border-color: #039BE5; box-shadow: 0 3px 8px rgba(3, 155, 229, 0.3); }
-        canvas { display: block; width: 100%; height: 100%; cursor: default; }
+
+        /* V68: Mobile Optimizations */
+        @media (max-width: 768px) {
+            /* Move warehouse to top-left to avoid conflict with bottom controls */
+            .lens-warehouse { top: 60px; left: 10px; bottom: auto; gap: 10px; transform: scale(0.85); transform-origin: top left; }
+            .infinite-mark { font-size: 14px; top: 15px; left: 15px; }
+            
+            /* Stack bottom controls vertically */
+            .bottom-controls { 
+                bottom: 20px; 
+                width: 85%; 
+                padding: 10px 15px; 
+                flex-direction: column; 
+                gap: 12px; 
+                border-radius: 20px;
+            }
+            .slider-group { width: 100%; justify-content: space-between; }
+            input[type=range] { flex: 1; margin: 0 10px; }
+            .btn-group { border-left: none; padding-left: 0; width: 100%; justify-content: center; border-top: 1px solid #EEE; padding-top: 10px; }
+            
+            /* Adjust hint text */
+            .hint-text { top: 20%; font-size: 15px; padding: 10px 20px; }
+            
+            /* Eye button position */
+            .eye-btn-base { right: 20px; width: 50px; height: 50px; font-size: 24px; }
+        }
     </style>
 </head>
 <body>
 
     <div class="main-container grid-visible" id="mainContainer">
         <div class="infinite-mark">無窮遠處</div>
-        <div class="hint-text" id="hintText">第一步：請將左下角的「凸透鏡」拖曳到畫面中央</div>
+        <div class="hint-text" id="hintText">第一步：請將「凸透鏡」或「凹透鏡」拖曳到畫面中央</div>
         <div id="resultTag" class="result-tag"></div>
         <div id="eyeTag" class="eye-tag"></div>
         <div id="screenHint" class="screen-hint">點擊展開/拖曳移動</div>
@@ -61,13 +90,19 @@
                 <svg width="40" height="60" viewBox="0 0 40 60"><defs><linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" style="stop-color:#E1BEE7;stop-opacity:0.8" /><stop offset="50%" style="stop-color:#9C27B0;stop-opacity:0.6" /><stop offset="100%" style="stop-color:#E1BEE7;stop-opacity:0.8" /></linearGradient></defs><path d="M0 0 Q20 30 0 60 L40 60 Q20 30 40 0 Z" fill="url(#g2)" stroke="#7B1FA2" stroke-width="2"/></svg>
                 <div class="lens-label">凹透鏡</div>
             </div>
-            <div class="lens-card disabled" id="sourceLeaf">
+            <div class="lens-card disabled" id="sourceBook">
                 <svg width="40" height="60" viewBox="0 0 40 60">
-                    <path d="M20 55 Q20 55 20 40 Q5 30 5 15 Q5 0 20 5 Q35 0 35 15 Q35 30 20 40 L20 55" fill="#66BB6A" stroke="#2E7D32" stroke-width="2"/>
-                    <path d="M20 10 L20 45" stroke="#388E3C" stroke-width="1.5"/>
-                    <path d="M20 20 L30 15 M20 30 L30 25 M20 20 L10 15 M20 30 L10 25" stroke="#388E3C" stroke-width="1"/>
+                    <defs>
+                        <linearGradient id="bookCoverGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" style="stop-color:#42A5F5;stop-opacity:1" />
+                            <stop offset="100%" style="stop-color:#1E88E5;stop-opacity:1" />
+                        </linearGradient>
+                    </defs>
+                    <rect x="4" y="5" width="32" height="50" rx="2" fill="url(#bookCoverGrad)" stroke="#1565C0" stroke-width="1.5"/>
+                    <rect x="6" y="5" width="4" height="50" fill="rgba(0,0,0,0.1)"/>
+                    <text x="22" y="32" font-family="微軟正黑體" font-size="9" font-weight="bold" fill="white" text-anchor="middle">理化</text>
                 </svg>
-                <div class="lens-label">樹葉</div>
+                <div class="lens-label">理化課本</div>
             </div>
         </div>
 
@@ -91,7 +126,7 @@
     const hintText = document.getElementById('hintText');
     const screenHint = document.getElementById('screenHint');
     const dynamicEyeBtn = document.getElementById('dynamicEyeBtn');
-    const leafCard = document.getElementById('sourceLeaf');
+    const bookCard = document.getElementById('sourceBook');
 
     let width, height, centerX, centerY;
     const OBJ_HEIGHT = 100; 
@@ -126,10 +161,10 @@
     const SCREEN_MAX_H = 225; 
     const SCREEN_OFFSET_Y = 25; 
 
-    // Leaf System
-    let activeLeaf = null; 
-    let isLeafDragging = false;
-    let leafDragOffset = { x: 0, y: 0 };
+    // Burnable System
+    let activeBurnable = null; 
+    let isBurnableDragging = false; 
+    let burnableDragOffset = { x: 0, y: 0 }; 
     let smokeParticles = []; 
 
     let flameTime = 0;
@@ -161,20 +196,32 @@
         eyePos = { x: width - 150, y: height - 150 };
         const btnConvex = document.getElementById('sourceConvex');
         const btnConcave = document.getElementById('sourceConcave');
+        
+        // Mouse Events
         btnConvex.addEventListener('mousedown', (e) => startDrag('convex', e));
         btnConcave.addEventListener('mousedown', (e) => startDrag('concave', e));
-        btnConvex.addEventListener('touchstart', (e) => startDrag('convex', e.touches[0]), {passive:false});
-        btnConcave.addEventListener('touchstart', (e) => startDrag('concave', e.touches[0]), {passive:false});
-        
-        leafCard.addEventListener('mousedown', (e) => startLeafDrag(e));
-        leafCard.addEventListener('touchstart', (e) => startLeafDrag(e.touches[0]), {passive:false});
-
+        bookCard.addEventListener('mousedown', (e) => startBurnableDrag(e));
         canvas.addEventListener('mousedown', onDown);
         window.addEventListener('mousemove', onMove);
         window.addEventListener('mouseup', onUp);
+
+        // Touch Events (Correctly mapping interactions)
+        btnConvex.addEventListener('touchstart', (e) => startDrag('convex', e.touches[0]), {passive:false});
+        btnConcave.addEventListener('touchstart', (e) => startDrag('concave', e.touches[0]), {passive:false});
+        bookCard.addEventListener('touchstart', (e) => startBurnableDrag(e.touches[0]), {passive:false});
         canvas.addEventListener('touchstart', (e) => onDown(e.touches[0]), {passive:false});
         window.addEventListener('touchmove', (e) => onMove(e.touches[0]), {passive:false});
-        window.addEventListener('touchend', onUp);
+        
+        // V68: Special handling for touchend to support drag-and-drop on mobile
+        window.addEventListener('touchend', (e) => {
+            // Touchend doesn't have 'touches' for the lifted finger, need changedTouches
+            if(e.changedTouches && e.changedTouches.length > 0) {
+                onUp(e.changedTouches[0]); 
+            } else {
+                onUp(e);
+            }
+        });
+
         document.getElementById('fRange').addEventListener('input', (e) => {
             f = parseInt(e.target.value);
             document.getElementById('fDisplay').innerText = (f/10).toFixed(0) + " cm";
@@ -200,12 +247,12 @@
 
     function loop() {
         flameTime += 0.15;
-        updateLeafPhysics();
+        updateBurnablePhysics();
         draw();
         requestAnimationFrame(loop);
     }
 
-    function updateLeafPhysics() {
+    function updateBurnablePhysics() {
         for (let i = smokeParticles.length - 1; i >= 0; i--) {
             let p = smokeParticles[i];
             p.x += p.vx;
@@ -215,31 +262,31 @@
             if (p.life <= 0) smokeParticles.splice(i, 1);
         }
 
-        if (activeLeaf && activeLens === 'convex' && isInfinity) {
+        if (activeBurnable && activeLens === 'convex' && isInfinity) {
             let focusX = centerX + f;
             let focusY = centerY;
             
-            let leafBodyY = activeLeaf.y - 30;
-            let dx = activeLeaf.x - focusX;
-            let dy = leafBodyY - focusY;
+            let bookCenterY = activeBurnable.y;
+            let dx = activeBurnable.x - focusX;
+            let dy = bookCenterY - focusY;
             let dist = Math.sqrt(dx*dx + dy*dy);
 
-            if (dist < 35) { 
-                // V64: Burn rate related to paw progress (less cover = faster burn)
+            if (dist < 40) { 
+                // V64: Burn rate related to paw progress
                 let energyFactor = Math.max(0.05, 1 - pawProgress);
                 
-                activeLeaf.burnLevel = Math.min(100, activeLeaf.burnLevel + 0.6 * energyFactor); 
+                activeBurnable.burnLevel = Math.min(100, activeBurnable.burnLevel + 0.6 * energyFactor); 
                 
-                if (activeLeaf.burnLevel > 5) {
-                    if (Math.random() < 0.6 * energyFactor) {
+                if (activeBurnable.burnLevel > 5) {
+                    if (Math.random() < 0.7 * energyFactor) { 
                         smokeParticles.push({
-                            x: activeLeaf.x + (Math.random()-0.5)*15,
-                            y: activeLeaf.y - 10,
+                            x: activeBurnable.x + (Math.random()-0.5)*25, 
+                            y: activeBurnable.y - 20,
                             vx: (Math.random()-0.5)*0.8,
                             vy: -1.5 - Math.random(),
                             life: 1.0,
-                            size: 4 + Math.random()*4,
-                            colorVal: Math.floor(Math.random() * 50) + 50 
+                            size: 5 + Math.random()*5, 
+                            colorVal: Math.floor(Math.random() * 60) + 40 
                         });
                     }
                 }
@@ -247,24 +294,24 @@
         }
     }
 
-    function startLeafDrag(e) {
-        if (leafCard.classList.contains('disabled')) return;
+    function startBurnableDrag(e) {
+        if (bookCard.classList.contains('disabled')) return;
         if (e.preventDefault) e.preventDefault();
         
         const pos = getMousePos(e);
-        activeLeaf = { x: pos.x, y: pos.y, burnLevel: 0 };
-        isLeafDragging = true;
-        leafDragOffset = { x: 0, y: 0 }; 
+        activeBurnable = { x: pos.x, y: pos.y, burnLevel: 0 };
+        isBurnableDragging = true;
+        burnableDragOffset = { x: 0, y: 0 }; 
     }
 
     function updateUIState() {
-        const leafAvailable = (activeLens === 'convex' && isInfinity);
-        if (leafAvailable) {
-            leafCard.classList.remove('disabled');
+        const burnableAvailable = (activeLens === 'convex' && isInfinity);
+        if (burnableAvailable) {
+            bookCard.classList.remove('disabled');
         } else {
-            leafCard.classList.add('disabled');
-            if (activeLeaf) {
-                activeLeaf = null;
+            bookCard.classList.add('disabled');
+            if (activeBurnable) {
+                activeBurnable = null;
                 smokeParticles = [];
             }
         }
@@ -381,8 +428,9 @@
                 drawInteractiveScreenV21(centerX + screenX, v, isVirtual, hasImage);
             }
 
-            if (activeLeaf) {
-                drawLeaf(activeLeaf.x, activeLeaf.y, activeLeaf.burnLevel);
+            // V66: Draw Book instead of Leaf
+            if (activeBurnable) {
+                drawBook(activeBurnable.x, activeBurnable.y, activeBurnable.burnLevel);
             }
             drawSmoke();
 
@@ -441,9 +489,10 @@
                 }
                 else {
                     let text = "焦點上的亮點";
-                    if (activeLeaf && activeLens === 'convex') {
-                         if (activeLeaf.burnLevel > 90) text = "已完全燒焦！";
-                         else if (activeLeaf.burnLevel > 10) text = "高溫燃燒中...";
+                    // V66: Updated text for book burning
+                    if (activeBurnable && activeLens === 'convex') {
+                         if (activeBurnable.burnLevel > 90) text = "課本已燒毀！";
+                         else if (activeBurnable.burnLevel > 10) text = "課本燃燒中...";
                     }
                     updateTag(imgX, centerY + 65, 0, 0, v, true, 0, text);
                 }
@@ -492,12 +541,13 @@
         ctx.fill();
 
         let hideLabel = false;
-        if (activeLeaf) {
-             let leafBodyY = activeLeaf.y - 30;
-             let dx = activeLeaf.x - x;
-             let dy = leafBodyY - y;
+        if (activeBurnable) {
+             // V66: Adjusted hit detection for label hiding based on book size
+             let bookCenterY = activeBurnable.y;
+             let dx = activeBurnable.x - x;
+             let dy = bookCenterY - y;
              let dist = Math.sqrt(dx*dx + dy*dy);
-             if (dist < 80) hideLabel = true; 
+             if (dist < 90) hideLabel = true; 
         }
 
         if (!hideLabel) {
@@ -532,63 +582,86 @@
         ctx.closePath();
     }
 
-    function drawLeaf(x, y, burnLevel) {
+    // V67: Updated function to draw a smaller, nicer textbook
+    function drawBook(x, y, burnLevel) {
         ctx.save();
         ctx.translate(x, y);
-        
-        let r, g, b;
-        if (burnLevel <= 50) {
-            let t = burnLevel / 50; 
-            r = 76 + (255 - 76) * t;
-            g = 175 + (193 - 175) * t;
-            b = 80 + (7 - 80) * t;
-        } else {
-            let t = (burnLevel - 50) / 50;
-            r = 255 + (33 - 255) * t;
-            g = 193 + (33 - 193) * t;
-            b = 7 + (33 - 7) * t;
-        }
 
-        let color = `rgb(${Math.floor(r)},${Math.floor(g)},${Math.floor(b)})`;
-        let scale = 1.0;
-        if (burnLevel > 80) scale = 0.9;
+        // Calculate burn color interpolation
+        let t = burnLevel / 100;
+        let r = 66 + (30 - 66) * t;
+        let g = 165 + (30 - 165) * t;
+        let b = 245 + (30 - 245) * t;
+        let coverColor = `rgb(${Math.floor(r)},${Math.floor(g)},${Math.floor(b)})`;
         
-        ctx.scale(scale, scale);
-        
-        ctx.fillStyle = color;
-        ctx.strokeStyle = `rgba(0,0,0, ${0.2 + burnLevel/150})`; 
-        ctx.lineWidth = 1.5;
+        let pageGray = Math.floor(245 - t * 200);
+        let pageColor = `rgb(${pageGray},${pageGray},${pageGray})`;
 
-        ctx.beginPath();
-        ctx.moveTo(0, 0); 
-        ctx.quadraticCurveTo(-15, -10, -15, -30);
-        ctx.quadraticCurveTo(-15, -55, 0, -55);
-        ctx.quadraticCurveTo(15, -55, 15, -30);
-        ctx.quadraticCurveTo(15, -10, 0, 0);
+        // Text color logic
+        let textColor = (burnLevel > 50) ? '#616161' : 'white';
+        if (burnLevel > 80) textColor = '#424242';
+
+        // V67: Smaller Dimensions
+        const bookW = 50; // Was 70
+        const bookH = 70; // Was 90
+        const thickness = 10;
+        const radius = 3;
+
+        // Draw main cover body
+        ctx.fillStyle = coverColor;
+        ctx.strokeStyle = (burnLevel > 60) ? '#212121' : '#1565C0'; 
+        ctx.lineWidth = 2;
+        safeRoundRect(ctx, -bookW/2, -bookH/2, bookW, bookH, radius);
         ctx.fill();
         ctx.stroke();
 
+        // Draw Spine/Thickness (Left side and bottom)
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, -45);
-        ctx.stroke();
-        
+        ctx.moveTo(-bookW/2, -bookH/2 + radius);
+        ctx.lineTo(-bookW/2 - thickness, -bookH/2 + radius + thickness/3);
+        ctx.lineTo(-bookW/2 - thickness, bookH/2 - radius + thickness/3);
+        ctx.lineTo(-bookW/2, bookH/2 - radius);
+        ctx.closePath();
+        ctx.fillStyle = `rgb(${Math.max(0, Math.floor(r*0.7))},${Math.max(0, Math.floor(g*0.7))},${Math.max(0, Math.floor(b*0.7))})`;
+        ctx.fill(); 
+
+        // Draw bottom thickness (pages area)
+        ctx.beginPath();
+        ctx.moveTo(-bookW/2, bookH/2 - radius);
+        ctx.lineTo(-bookW/2 - thickness, bookH/2 - radius + thickness/3);
+        ctx.lineTo(bookW/2 - thickness + 2, bookH/2 - radius + thickness/3);
+        ctx.lineTo(bookW/2, bookH/2 - radius);
+        ctx.closePath();
+        ctx.fillStyle = pageColor;
+        ctx.fill();
+        ctx.strokeStyle = (burnLevel > 60) ? '#424242' : '#90CAF9';
         ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, -10); ctx.lineTo(-10, -15);
-        ctx.moveTo(0, -10); ctx.lineTo(10, -15);
-        ctx.moveTo(0, -20); ctx.lineTo(-10, -25);
-        ctx.moveTo(0, -20); ctx.lineTo(10, -25);
-        ctx.moveTo(0, -30); ctx.lineTo(-10, -35);
-        ctx.moveTo(0, -30); ctx.lineTo(10, -35);
         ctx.stroke();
-        
-        if (burnLevel > 10 && burnLevel < 90) {
+
+        // V67: Text disappears when burnt (>80%)
+        if (burnLevel < 80) {
+            ctx.fillStyle = textColor;
+            ctx.font = 'bold 14px "微軟正黑體"';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText("理化", 0, -10);
+            ctx.font = 'bold 10px "微軟正黑體"';
+            ctx.fillText("課本", 0, 10);
+        } else {
+            // Draw char marks instead of text
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 15, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        // Burn glow effect
+        if (burnLevel > 10 && burnLevel < 95) {
              ctx.shadowColor = "#FF5722";
-             ctx.shadowBlur = 15;
-             ctx.fillStyle = "rgba(255, 87, 34, 0.4)";
+             ctx.shadowBlur = 20;
+             ctx.fillStyle = `rgba(255, 87, 34, ${0.6 - burnLevel/200})`; 
              ctx.beginPath();
-             ctx.arc(0, -30, 8, 0, Math.PI*2);
+             ctx.arc(0, 0, 20, 0, Math.PI*2);
              ctx.fill();
              ctx.shadowBlur = 0;
         }
@@ -848,7 +921,6 @@
                  ctx.fillText(hintMsg, padding, 0);
                  ctx.restore();
             }
-            // Case 3: Released mid-way -> No hint shown
         }
 
         ctx.restore();
@@ -1249,9 +1321,9 @@
             return;
         }
 
-        if (activeLeaf && Math.abs(mx - activeLeaf.x) < 40 && Math.abs(my - activeLeaf.y) < 60) {
-            isLeafDragging = true;
-            leafDragOffset = { x: mx - activeLeaf.x, y: my - activeLeaf.y };
+        if (activeBurnable && Math.abs(mx - activeBurnable.x) < 40 && Math.abs(my - activeBurnable.y) < 60) {
+            isBurnableDragging = true;
+            burnableDragOffset = { x: mx - activeBurnable.x, y: my - activeBurnable.y };
             return;
         }
 
@@ -1311,17 +1383,18 @@
             return;
         }
 
-        if (isLeafDragging && activeLeaf) {
-            activeLeaf.x = mx - leafDragOffset.x;
-            activeLeaf.y = my - leafDragOffset.y;
+        // V66: Updated for book dragging
+        if (isBurnableDragging && activeBurnable) {
+            activeBurnable.x = mx - burnableDragOffset.x;
+            activeBurnable.y = my - burnableDragOffset.y;
             canvas.style.cursor = 'grabbing';
             return;
         }
 
         if (dragTarget) {
             if (dragTarget === 'object') {
-                // V57: Hide hint if candle moved
-                if (!hasCandleBeenMoved) {
+                // V67: Only hide hint if lens is placed (activeLens is true)
+                if (activeLens && !hasCandleBeenMoved) {
                     hasCandleBeenMoved = true;
                     hintText.style.opacity = 0;
                 }
@@ -1349,7 +1422,8 @@
             // V55: Cursor Check for virtual status
             const isVirtualStatus = (activeLens === 'concave') || (activeLens === 'convex' && !isInfinity && u < f);
 
-            if (activeLeaf && Math.abs(mx - activeLeaf.x) < 40 && Math.abs(my - activeLeaf.y) < 60) cursor = 'grab';
+            // V66: Updated cursor check for book
+            if (activeBurnable && Math.abs(mx - activeBurnable.x) < 40 && Math.abs(my - activeBurnable.y) < 60) cursor = 'grab';
             else if (activeLens) {
                 const lensTopY = centerY - (LENS_HEIGHT / 2);
                 const initialPawBottomY = lensTopY - 80;
@@ -1384,8 +1458,9 @@
             canvas.style.cursor = 'default';
             return;
         }
-        if (isLeafDragging) {
-            isLeafDragging = false;
+        // V66: Updated for book dragging
+        if (isBurnableDragging) {
+            isBurnableDragging = false;
             canvas.style.cursor = 'default';
             return;
         }
@@ -1395,9 +1470,9 @@
             if (Math.abs(pos.x - centerX) < 100 && Math.abs(pos.y - centerY) < 150) {
                 activeLens = dragTarget.lensType;
                 pawProgress = 0; showPawHint = true;
-                // V57: Only show hint if candle hasn't been moved yet
+                // V67: Logic Update - Update text to Step 2 when lens is dropped
                 if (!hasCandleBeenMoved) {
-                    hintText.innerText = "試試看！拖曳蠟燭改變位置，並拉下投影幕觀察成像";
+                    hintText.innerText = "試試看！拖曳蠟燭改變位置，並拉下屏幕觀察成像";
                 }
             }
         }
